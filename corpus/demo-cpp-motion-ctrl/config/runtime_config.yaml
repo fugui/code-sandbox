@@ -1,0 +1,19 @@
+service:
+  name: "motion-ctrl"
+  listen_addr: ":7200"
+  protocol: "cros-rpc"
+
+modules:
+  - name: "motion"
+    cycle_ms: 10
+  - name: "sensor"
+    sample_rate_hz: 200
+  - name: "protocol"
+    max_payload_bytes: 65536
+  - name: "config"
+    reload_interval_s: 60
+
+limits:
+  min_axis_mm: -150.0
+  max_axis_mm: 150.0
+  calib_epsilon_mm: 0.000001

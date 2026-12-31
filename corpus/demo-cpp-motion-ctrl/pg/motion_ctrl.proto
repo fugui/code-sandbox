@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package motionctrl.v1;
+
+option go_package = "demo/motionctrl/v1;motionctrlv1";
+
+message AxisMoveRequest {
+  string axis_id = 1;
+  double target_mm = 2;
+  int32 duration_ms = 3;
+}
+
+message AxisMoveResponse {
+  bool accepted = 1;
+  double current_mm = 2;
+  string message = 3;
+}
+
+message AxisStatusRequest {
+  string axis_id = 1;
+}
+
+message AxisStatusResponse {
+  string axis_id = 1;
+  string state = 2;
+  double position_mm = 3;
+  double velocity_mm_s = 4;
+}
+
+service MotionControlService {
+  rpc MoveAxis(AxisMoveRequest) returns (AxisMoveResponse);
+  rpc GetAxisStatus(AxisStatusRequest) returns (AxisStatusResponse);
+}

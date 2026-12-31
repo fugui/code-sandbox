@@ -1,0 +1,32 @@
+# ==============================================================================
+# Code-Sandbox 现网数字孪生靶场配置示例
+# 使用说明：复制为 config.yaml 并按需修改（config.yaml 已被 .gitignore 忽略）
+# 环境变量覆写（优先级高于文件）：
+#   - SANDBOX_LISTEN_ADDR       : 仿真 Git + GitLab v4 服务监听地址（默认 :9085）
+#   - SANDBOX_PUBLIC_BASE_URL   : 对外可访问基准地址（默认 http://127.0.0.1:9085）
+#   - SANDBOX_DATA_DIR          : 裸仓与 state.json 持久化目录（默认 ./data）
+#   - DB_DSN / DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
+# ==============================================================================
+
+server:
+  listen_addr: ":9085"
+  public_base_url: "http://127.0.0.1:9085"
+  data_dir: "./data"
+  api_token: "sandbox-local-token"
+  # 当 fakegit 创建 MR 时自动触发的 Webhook 目标列表（留空则不自动推送）
+  webhook_targets: []
+  # webhook_targets:
+  #   - "http://127.0.0.1:8082/api/webhook"
+  #   - "http://127.0.0.1:9085/_mock/ci/webhook"
+
+# 共享平台 PostgreSQL（与 code-bench / code-shield / code-archdoc 保持一致）
+# 仅在执行 up / down / reset / status 命令时连接数据库；serve 命令纯离线运行不依赖 PG
+database:
+  host: "127.0.0.1"
+  port: 5432
+  user: "postgres"
+  password: "YOUR_POSTGRES_PASSWORD"
+  dbname: "code_shield"
+  sslmode: "disable"
+  max_open_conns: 10
+  max_idle_conns: 2

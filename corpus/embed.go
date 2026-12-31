@@ -1,0 +1,96 @@
+package corpus
+
+import (
+	"embed"
+	"io/fs"
+	"path"
+	"strings"
+)
+
+// Files 嵌入全部多语言活体靶场源码树。
+//
+//go:embed all:demo-cpp-motion-ctrl all:demo-go-trade-gateway all:demo-py-risk-api all:demo-java-billing-svc
+var Files embed.FS
+
+// RepoSpec 描述单个内置靶场仓的固定元数据。
+type RepoSpec struct {
+	ProjectID    int64
+	Name         string
+	Namespace    string
+	DefaultLang  string
+	SubsystemKey string
+	Description  string
+	Modules      []string
+	// NonCompliantBranchDemo 标识是否在初始化时预置已合并/未合并陈旧分支（供 code-pipeline 合规巡检演练）
+	NonCompliantBranchDemo bool
+}
+
+// Repos 返回 4 个内置靶场仓的固定清单。
+func Repos() []RepoSpec {
+	return []RepoSpec{
+		{
+			ProjectID:    1001,
+			Name:         "demo-cpp-motion-ctrl",
+			Namespace:    "sandbox",
+			DefaultLang:  "C++",
+			SubsystemKey: "SBX_MOTION",
+			Description:  "精密运动控制核心服务（C++17 / cJSON / Protobuf）",
+			Modules:      []string{"motion", "sensor", "protocol", "config"},
+		},
+		{
+			ProjectID:              1002,
+			Name:                   "demo-go-trade-gateway",
+			Namespace:              "sandbox",
+			DefaultLang:            "Go",
+			SubsystemKey:           "SBX_TRADE",
+			Description:            "交易聚合网关服务（Go / 并发缓存 / 支付路由）",
+			Modules:                []string{"order", "account", "inventory", "payment"},
+			NonCompliantBranchDemo: true,
+		},
+		{
+			ProjectID:    1003,
+			Name:         "demo-py-risk-api",
+			Namespace:    "sandbox",
+			DefaultLang:  "Python",
+			SubsystemKey: "SBX_RISK",
+			Description:  "交易风控评分引擎（Python / 规则阈值 / 审计存储）",
+			Modules:      []string{"rules", "scoring", "storage", "api"},
+		},
+		{
+			ProjectID:    1004,
+			Name:         "demo-java-billing-svc",
+			Namespace:    "sandbox",
+			DefaultLang:  "Java",
+			SubsystemKey: "SBX_TRADE",
+			Description:  "清结算对账服务（Java / Maven / 批次核对）",
+			Modules:      []string{"src/main/java/com/sandbox/billing/controller", "src/main/java/com/sandbox/billing/service", "src/main/java/com/sandbox/billing/reconcile"},
+		},
+	}
+}
+
+// ReadRepoFiles 读取指定靶场仓的全部相对文件路径与字节内容。
+func ReadRepoFiles(repoName string) (map[string][]byte, error) {
+	out := make(map[string][]byte)
+	err := fs.WalkDir(Files, repoName, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			return nil
+		}
+		data, err := Files.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(path.Clean(p), repoName+"/")
+		if rel == "go.mod.tmpl" {
+			rel = "go.mod"
+		}
+		out[rel] = data
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

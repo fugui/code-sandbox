@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package motionctrl.v1;
+
+option go_package = "demo/motionctrl/v1;motionctrlv1";
+
+message SensorFrame {
+  uint64 sequence = 1;
+  double offset_mm = 2;
+  double residual_mm = 3;
+  bytes payload = 4;
+}
+
+message CalibrationResult {
+  bool converged = 1;
+  double zero_bias_mm = 2;
+  int32 iterations = 3;
+}
+
+service SensorService {
+  rpc Calibrate(SensorFrame) returns (CalibrationResult);
+}

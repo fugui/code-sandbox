@@ -1,0 +1,7 @@
+service:
+  name: "risk-api"
+  port: 9200
+
+thresholds:
+  high_risk_ratio: 0.3
+  max_amount_cents: 500000

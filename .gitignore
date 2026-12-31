@@ -1,0 +1,9 @@
+# 构建产物与运行期数据
+code-sandbox
+data/
+config.yaml
+*.log
+*.tmp
+__pycache__/
+*.pyc
+.DS_Store

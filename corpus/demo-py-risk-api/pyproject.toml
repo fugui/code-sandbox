@@ -1,0 +1,5 @@
+[project]
+name = "demo-py-risk-api"
+version = "0.1.0"
+description = "交易风控评分引擎"
+requires-python = ">=3.10"
