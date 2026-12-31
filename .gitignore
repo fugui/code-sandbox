@@ -1,5 +1,5 @@
 # 构建产物与运行期数据
-code-sandbox
+/code-sandbox
 data/
 config.yaml
 *.log
