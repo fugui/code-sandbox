@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package tradegw.order.v1;
+
+option go_package = "demo/tradegw/order/v1;orderv1";
+
+message CreateOrderRequest {
+  string user_id = 1;
+  string sku_id = 2;
+  int32 quantity = 3;
+  string channel = 4;
+}
+
+message CreateOrderResponse {
+  string order_id = 1;
+  string status = 2;
+  string tx_id = 3;
+}
+
+service OrderGatewayService {
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+}

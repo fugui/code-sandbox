@@ -13,25 +13,32 @@ code-sandbox serve (:9085)
 
 可配合升级后的 `code-pipeline/gitlab-proxy (:9080)` 模拟企业网关、Webhook 多播与 `403 CH.00401008` / `429` 故障注入。
 
-## 2. 内置靶场仓群与外置真值
+## 2. 内置 9 仓靶场矩阵与外置真值
 
-| 仓库名 | ProjectID | 语言 | 说明 |
-| :--- | :--- | :--- | :--- |
-| `demo-cpp-motion-ctrl` | `1001` | C++17 | 主力靶场：4 业务模块 + `pg/*.proto` + 旧文档 + 单测（覆盖 10 大专项正反样本） |
-| `demo-go-trade-gateway` | `1002` | Go | 交易网关：预置已合并/未合并陈旧分支与缺失保护分支（供合规巡检与一键合格） |
-| `demo-py-risk-api` | `1003` | Python | 风控引擎：规则阈值、SQL 查询与单元测试正反样本 |
-| `demo-java-billing-svc` | `1004` | Java | 对账服务：无序/有序集合摘要正反样本 |
+交易链路形成真实的 3 跳跨仓拓扑：`demo-trade-cli` → `demo-trade-order-gateway` → `{account, inventory, payment-alipay, payment-wechat, py-risk-api}` → `demo-java-billing-svc`（其中 `alipay` 与 `wechat` 共享同一 `tradegw.payment.v1.PaymentService` 契约）。
 
-> 所有正反样本标注均外置存放在 [`benchmarks/truth.json`](./benchmarks/truth.json)，靶场源码本身不包含任何剧透注释。
+| 仓库名 | ProjectID | 语言 | 所属研发组 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `demo-cpp-motion-ctrl` | `1001` | C++17 | 运动控制研发组 | 主力靶场：4 模块 + `pg/*.proto` + 旧文档 + 单测（覆盖 10 大专项正反样本） |
+| `demo-trade-order-gateway` | `1002` | Go | 交易网关研发组 | 订单编排网关（预置陈旧分支 + 缺省保护分支，供合规巡检与一键合格） |
+| `demo-py-risk-api` | `1003` | Python | 风控引擎研发组 | 风控评分引擎：规则阈值、SQL 查询与单元测试正反样本 |
+| `demo-java-billing-svc` | `1004` | Java | 清结算研发组 | 清结算对账服务：无序/有序集合摘要正反样本 |
+| `demo-trade-account-svc` | `1005` | Go | 账户资产研发组 | 资金账本服务：扣款/退款与对账摘要正反样本 |
+| `demo-trade-inventory-svc` | `1006` | Go | 库存履约研发组 | 库存服务：预占释放与后台回收协程正反样本 |
+| `demo-trade-payment-alipay` | `1007` | Go | 支付渠道研发组 | 支付宝渠道实现（共享 `pg/payment.proto`，安全合规标杆仓） |
+| `demo-trade-payment-wechat` | `1008` | Go | 支付渠道研发组 | 微信渠道实现（共享 `pg/payment.proto`，预置陈旧分支 + 非合规反例） |
+| `demo-trade-cli` | `1009` | Go | 交易网关研发组 | 交易终端客户端（纯上游调用方） |
+
+> 所有正反样本标注与跨仓依赖预期均外置存放在 [`benchmarks/truth.json`](./benchmarks/truth.json)，靶场源码本身不包含任何剧透注释。
 
 ## 3. 快速开始
 
 ```bash
-# 1. 构建并校验（含 Go / C++ / Python 语法检查与隔离 PG 播种单测）
+# 1. 构建并校验（含 C++ / Python / 6 个 Go 仓语法检查与隔离 PG 播种单测）
 make test && make build
 
 # 2. 初始化本地裸仓并播种共享数据库（需先配置 config.yaml）
-#    幂等写入：8 个三级部门树 + 13 名研发人员 + 1 Product/3 Subsystem/5 Group/15 Module 四级架构树 + 4 个绑定好的代码仓（含真实 main HEAD SHA）
+#    幂等写入：11 个三级部门树 + 19 名研发人员 + 1 Product/3 Subsystem/8 Group/24 Module 四级架构树 + 9 个绑定好的代码仓（含真实 main HEAD SHA）
 cp config.yaml.example config.yaml
 ./code-sandbox up
 
@@ -80,6 +87,7 @@ webhook_target_urls:
 ./code-sandbox scenario archdoc-code-drift
 ./code-sandbox scenario archdoc-writeback-check
 ./code-sandbox scenario pipeline-noncomply
+./code-sandbox scenario contract-multi-impl-drift
 ./code-sandbox scenario reset-repos
 
 # 评测 code-shield 导出的 JSON 报告

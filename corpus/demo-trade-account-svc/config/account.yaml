@@ -1,0 +1,3 @@
+server:
+  listen_addr: ":9102"
+currency: "CNY"

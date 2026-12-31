@@ -1,0 +1,10 @@
+server:
+  listen_addr: ":9100"
+  timeout_ms: 3000
+
+downstreams:
+  account_url: "http://127.0.0.1:9102"
+  inventory_url: "http://127.0.0.1:9103"
+  alipay_url: "http://127.0.0.1:9104"
+  wechat_url: "http://127.0.0.1:9105"
+  risk_url: "http://127.0.0.1:9200"

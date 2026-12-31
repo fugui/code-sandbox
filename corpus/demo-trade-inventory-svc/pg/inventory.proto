@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package tradegw.inventory.v1;
+
+option go_package = "demo/tradegw/inventory/v1;inventoryv1";
+
+message StockRequest {
+  string sku_id = 1;
+  int32 quantity = 2;
+}
+
+message StockResponse {
+  bool ok = 1;
+  int64 unit_price_cents = 2;
+}
+
+service InventoryService {
+  rpc Reserve(StockRequest) returns (StockResponse);
+  rpc Release(StockRequest) returns (StockResponse);
+}

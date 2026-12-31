@@ -25,8 +25,8 @@ func TestScenariosAgainstFakeGit(t *testing.T) {
 	opts := RunOptions{APIBaseURL: ts.URL + "/api/v4", Token: "test-token", HTTPClient: ts.Client()}
 	ctx := context.Background()
 
-	// 验证全部 6 个 API 演进剧本
-	for _, sc := range []string{"archdoc-writeback-check", "shield-mr-debate", "shield-slot-drift", "archdoc-code-drift", "shield-auto-close", "pipeline-noncomply"} {
+	// 验证全部 7 个 API 演进剧本
+	for _, sc := range []string{"archdoc-writeback-check", "shield-mr-debate", "shield-slot-drift", "archdoc-code-drift", "shield-auto-close", "pipeline-noncomply", "contract-multi-impl-drift"} {
 		res, rErr := Run(ctx, sc, opts)
 		if rErr != nil {
 			t.Fatalf("剧本 %s 执行失败: %v", sc, rErr)

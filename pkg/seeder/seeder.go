@@ -18,6 +18,7 @@ import (
 const (
 	LegacySandboxDeptCode = "SANDBOX_DEMO_DEPT"
 	LegacySandboxDeptName = "沙箱仿真研发部"
+	LegacyGatewayRepoName = "demo-go-trade-gateway"
 
 	SandboxRootDeptCode = "SBX_ORG"
 	SandboxBotUsername  = "sandbox-bot"
@@ -116,6 +117,9 @@ func deptSpecs() []deptSpec {
 		{Code: "SBX_DEPT_TRADE", Name: "核心交易平台部", ParentCode: "SBX_ORG", Level: 1, LeaderEmp: "SBX1004"},
 		{Code: "SBX_TEAM_GW", Name: "交易网关研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1005"},
 		{Code: "SBX_TEAM_BILLING", Name: "清结算研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1006"},
+		{Code: "SBX_TEAM_ACCOUNT", Name: "账户资产研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1013"},
+		{Code: "SBX_TEAM_INVENTORY", Name: "库存履约研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1014"},
+		{Code: "SBX_TEAM_PAYMENT", Name: "支付渠道研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1015"},
 		{Code: "SBX_DEPT_RISK", Name: "智能风控研发部", ParentCode: "SBX_ORG", Level: 1, LeaderEmp: "SBX1007"},
 		{Code: "SBX_TEAM_RISK", Name: "风控引擎研发组", ParentCode: "SBX_DEPT_RISK", Level: 2, LeaderEmp: "SBX1008"},
 	}
@@ -136,6 +140,12 @@ func userSpecs() []userSpec {
 		{Username: "zhaozimo", Name: "赵子墨", EmployeeID: "SBX1010", UniqueID: "sbx-u-1010", DeptCode: "SBX_TEAM_GW", RolesJSON: `["user"]`},
 		{Username: "sunruoxi", Name: "孙若曦", EmployeeID: "SBX1011", UniqueID: "sbx-u-1011", DeptCode: "SBX_TEAM_BILLING", RolesJSON: `["user"]`},
 		{Username: "wumingzhe", Name: "吴明哲", EmployeeID: "SBX1012", UniqueID: "sbx-u-1012", DeptCode: "SBX_TEAM_RISK", RolesJSON: `["user"]`},
+		{Username: "guchangan", Name: "顾长安", EmployeeID: "SBX1013", UniqueID: "sbx-u-1013", DeptCode: "SBX_TEAM_ACCOUNT", RolesJSON: `["user"]`},
+		{Username: "xieyunshu", Name: "谢云舒", EmployeeID: "SBX1014", UniqueID: "sbx-u-1014", DeptCode: "SBX_TEAM_INVENTORY", RolesJSON: `["user"]`},
+		{Username: "songqinghuan", Name: "宋清欢", EmployeeID: "SBX1015", UniqueID: "sbx-u-1015", DeptCode: "SBX_TEAM_PAYMENT", RolesJSON: `["user"]`},
+		{Username: "hemingze", Name: "何明泽", EmployeeID: "SBX1016", UniqueID: "sbx-u-1016", DeptCode: "SBX_TEAM_ACCOUNT", RolesJSON: `["user"]`},
+		{Username: "linqingya", Name: "林清雅", EmployeeID: "SBX1017", UniqueID: "sbx-u-1017", DeptCode: "SBX_TEAM_INVENTORY", RolesJSON: `["user"]`},
+		{Username: "gaoyuchen", Name: "高宇晨", EmployeeID: "SBX1018", UniqueID: "sbx-u-1018", DeptCode: "SBX_TEAM_PAYMENT", RolesJSON: `["user"]`},
 	}
 }
 
@@ -148,12 +158,47 @@ func repoBindings() map[string]repoBindingSpec {
 			SubsystemID:   "SBX_MOTION",
 			MemberNames:   []string{"chenxinghe", "wangsiyuan", "linzhiyuan"},
 		},
-		"demo-go-trade-gateway": {
-			Name:          "demo-go-trade-gateway",
+		"demo-trade-order-gateway": {
+			Name:          "demo-trade-order-gateway",
 			DeptCode:      "SBX_TEAM_GW",
 			OwnerUsername: "suqinglan",
 			SubsystemID:   "SBX_TRADE",
 			MemberNames:   []string{"suqinglan", "zhaozimo", "zhoujiahe"},
+		},
+		"demo-trade-cli": {
+			Name:          "demo-trade-cli",
+			DeptCode:      "SBX_TEAM_GW",
+			OwnerUsername: "zhaozimo",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"zhaozimo", "suqinglan"},
+		},
+		"demo-trade-account-svc": {
+			Name:          "demo-trade-account-svc",
+			DeptCode:      "SBX_TEAM_ACCOUNT",
+			OwnerUsername: "guchangan",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"guchangan", "hemingze", "zhoujiahe"},
+		},
+		"demo-trade-inventory-svc": {
+			Name:          "demo-trade-inventory-svc",
+			DeptCode:      "SBX_TEAM_INVENTORY",
+			OwnerUsername: "xieyunshu",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"xieyunshu", "linqingya", "zhoujiahe"},
+		},
+		"demo-trade-payment-alipay": {
+			Name:          "demo-trade-payment-alipay",
+			DeptCode:      "SBX_TEAM_PAYMENT",
+			OwnerUsername: "songqinghuan",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"songqinghuan", "gaoyuchen", "zhoujiahe"},
+		},
+		"demo-trade-payment-wechat": {
+			Name:          "demo-trade-payment-wechat",
+			DeptCode:      "SBX_TEAM_PAYMENT",
+			OwnerUsername: "gaoyuchen",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"gaoyuchen", "songqinghuan", "zhoujiahe"},
 		},
 		"demo-java-billing-svc": {
 			Name:          "demo-java-billing-svc",
@@ -176,7 +221,10 @@ func groupSpecs() []groupSpec {
 	return []groupSpec{
 		{Identifier: "SBX_FG_MOTION_CORE", NameCn: "核心控制功能组", NameEn: "Motion Core Group", SubsystemID: "SBX_MOTION", OwnerUsername: "chenxinghe", Description: "伺服轴控制与传感器标定功能组"},
 		{Identifier: "SBX_FG_MOTION_PROTO", NameCn: "通信配置功能组", NameEn: "Motion Protocol Group", SubsystemID: "SBX_MOTION", OwnerUsername: "chenxinghe", Description: "协议编解码与运行配置功能组"},
-		{Identifier: "SBX_FG_TRADE_GW", NameCn: "交易网关功能组", NameEn: "Trade Gateway Group", SubsystemID: "SBX_TRADE", OwnerUsername: "suqinglan", Description: "订单编排、账户、库存与支付路由功能组"},
+		{Identifier: "SBX_FG_TRADE_GW", NameCn: "交易网关功能组", NameEn: "Trade Gateway Group", SubsystemID: "SBX_TRADE", OwnerUsername: "suqinglan", Description: "交易终端与订单编排网关功能组"},
+		{Identifier: "SBX_FG_ACCOUNT", NameCn: "账户资产功能组", NameEn: "Account Group", SubsystemID: "SBX_TRADE", OwnerUsername: "guchangan", Description: "资金账本扣款退款与对账摘要功能组"},
+		{Identifier: "SBX_FG_INVENTORY", NameCn: "库存履约功能组", NameEn: "Inventory Group", SubsystemID: "SBX_TRADE", OwnerUsername: "xieyunshu", Description: "商品目录行情与库存预占回收功能组"},
+		{Identifier: "SBX_FG_PAYMENT", NameCn: "支付渠道功能组", NameEn: "Payment Group", SubsystemID: "SBX_TRADE", OwnerUsername: "songqinghuan", Description: "支付宝与微信双渠道支付服务功能组"},
 		{Identifier: "SBX_FG_BILLING", NameCn: "清结算对账功能组", NameEn: "Billing Group", SubsystemID: "SBX_TRADE", OwnerUsername: "lujingxing", Description: "清结算入账与批次对账功能组"},
 		{Identifier: "SBX_FG_RISK_ENGINE", NameCn: "风控评分功能组", NameEn: "Risk Engine Group", SubsystemID: "SBX_RISK", OwnerUsername: "shenmobai", Description: "风控规则、特征评分与审计存储功能组"},
 	}
@@ -184,21 +232,38 @@ func groupSpecs() []groupSpec {
 
 func moduleSpecs() []moduleSpec {
 	return []moduleSpec{
+		// demo-cpp-motion-ctrl (4)
 		{Identifier: "SBX_FM_MOTION", NameCn: "运动轴控制", NameEn: "motion", GroupID: "SBX_FG_MOTION_CORE", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "motion", FDCode: "FD0101", Artifacts: "libmotion_axis.so:LCH,MCH", OwnerUsername: "chenxinghe", DevUsernames: []string{"chenxinghe", "wangsiyuan"}, Description: "轴状态机、轨迹规划与遥测上报"},
 		{Identifier: "SBX_FM_SENSOR", NameCn: "传感器标定", NameEn: "sensor", GroupID: "SBX_FG_MOTION_CORE", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "sensor", FDCode: "FD0102", Artifacts: "libsensor_calib.so:LCH", OwnerUsername: "wangsiyuan", DevUsernames: []string{"wangsiyuan", "chenxinghe"}, Description: "激光零偏标定与帧缓冲解析"},
 		{Identifier: "SBX_FM_PROTOCOL", NameCn: "协议编解码", NameEn: "protocol", GroupID: "SBX_FG_MOTION_PROTO", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "protocol", FDCode: "FD0103", Artifacts: "libmotion_proto.so:SCH,LCH", OwnerUsername: "chenxinghe", DevUsernames: []string{"chenxinghe", "wangsiyuan"}, Description: "JSON/Protobuf 编解码与指令分发"},
 		{Identifier: "SBX_FM_CONFIG", NameCn: "配置管理", NameEn: "config", GroupID: "SBX_FG_MOTION_PROTO", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "config", FDCode: "FD0104", Artifacts: "motion-ctrl-srv:LCH", OwnerUsername: "wangsiyuan", DevUsernames: []string{"wangsiyuan"}, Description: "运行参数加载与合法性校验"},
-		{Identifier: "SBX_FM_ORDER", NameCn: "订单编排", NameEn: "order", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "order", FDCode: "FD0201", Artifacts: "trade-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan", "zhaozimo"}, Description: "订单主流程编排、缓存与摘要签名"},
-		{Identifier: "SBX_FM_ACCOUNT", NameCn: "账户账本", NameEn: "account", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "account", FDCode: "FD0202", Artifacts: "trade-gateway:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo", "suqinglan"}, Description: "用户余额查询与扣减入账"},
-		{Identifier: "SBX_FM_INVENTORY", NameCn: "库存管理", NameEn: "inventory", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "inventory", FDCode: "FD0203", Artifacts: "trade-gateway:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo"}, Description: "商品库存预占与释放"},
-		{Identifier: "SBX_FM_PAYMENT", NameCn: "支付路由", NameEn: "payment", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "payment", FDCode: "FD0204", Artifacts: "trade-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan", "zhaozimo"}, Description: "支付宝/微信多渠道支付路由"},
-		{Identifier: "SBX_FM_BILL_CTRL", NameCn: "账务接入层", NameEn: "controller", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/controller", FDCode: "FD0205", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "清结算入账请求接入"},
-		{Identifier: "SBX_FM_BILL_SVC", NameCn: "账务核心服务", NameEn: "service", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/service", FDCode: "FD0206", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "sunruoxi", DevUsernames: []string{"sunruoxi", "lujingxing"}, Description: "入账校验与记账服务"},
-		{Identifier: "SBX_FM_BILL_RECON", NameCn: "批次对账", NameEn: "reconcile", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/reconcile", FDCode: "FD0207", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "渠道日终对账摘要生成"},
+		// demo-trade-order-gateway (3) + demo-trade-cli (1)
+		{Identifier: "SBX_FM_ORDER", NameCn: "订单编排", NameEn: "order", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-trade-order-gateway", Subdirectory: "order", FDCode: "FD0201", Artifacts: "order-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan", "zhaozimo"}, Description: "订单主流程编排、缓存与摘要签名"},
+		{Identifier: "SBX_FM_GW_CLIENTS", NameCn: "下游调用适配器", NameEn: "clients", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-trade-order-gateway", Subdirectory: "clients", FDCode: "FD0202", Artifacts: "order-gateway:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo", "suqinglan"}, Description: "账户/库存/支付/风控下游客户端"},
+		{Identifier: "SBX_FM_GW_API", NameCn: "网关接口层", NameEn: "gw-api", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-trade-order-gateway", Subdirectory: "api", FDCode: "FD0203", Artifacts: "order-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan"}, Description: "订单网关 HTTP 接口与 DTO"},
+		{Identifier: "SBX_FM_TRADE_CLI", NameCn: "交易终端命令行", NameEn: "trade-cli", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-trade-cli", Subdirectory: "commands", FDCode: "FD0204", Artifacts: "trade-cli:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo"}, Description: "下单/查询/批量压测终端命令"},
+		// demo-trade-account-svc (2)
+		{Identifier: "SBX_FM_ACC_LEDGER", NameCn: "资金账本", NameEn: "ledger", GroupID: "SBX_FG_ACCOUNT", RepoName: "demo-trade-account-svc", Subdirectory: "ledger", FDCode: "FD0211", Artifacts: "account-svc:SCH", OwnerUsername: "guchangan", DevUsernames: []string{"guchangan", "hemingze"}, Description: "用户资金扣款与退款账本"},
+		{Identifier: "SBX_FM_ACC_AUDIT", NameCn: "账本审计摘要", NameEn: "audit", GroupID: "SBX_FG_ACCOUNT", RepoName: "demo-trade-account-svc", Subdirectory: "audit", FDCode: "FD0212", Artifacts: "account-svc:SCH", OwnerUsername: "hemingze", DevUsernames: []string{"hemingze", "guchangan"}, Description: "余额变动流水与对账摘要导出"},
+		// demo-trade-inventory-svc (2)
+		{Identifier: "SBX_FM_INV_STOCK", NameCn: "库存预占与回收", NameEn: "stock", GroupID: "SBX_FG_INVENTORY", RepoName: "demo-trade-inventory-svc", Subdirectory: "stock", FDCode: "FD0221", Artifacts: "inventory-svc:SCH", OwnerUsername: "xieyunshu", DevUsernames: []string{"xieyunshu", "linqingya"}, Description: "库存预占锁定、释放与过期回收"},
+		{Identifier: "SBX_FM_INV_CATALOG", NameCn: "商品目录计价", NameEn: "catalog", GroupID: "SBX_FG_INVENTORY", RepoName: "demo-trade-inventory-svc", Subdirectory: "catalog", FDCode: "FD0222", Artifacts: "inventory-svc:SCH", OwnerUsername: "linqingya", DevUsernames: []string{"linqingya"}, Description: "SKU 元数据查询与计价逻辑"},
+		// demo-trade-payment-alipay (2) + demo-trade-payment-wechat (2)
+		{Identifier: "SBX_FM_PAY_ALI_CH", NameCn: "支付宝渠道实现", NameEn: "alipay-channel", GroupID: "SBX_FG_PAYMENT", RepoName: "demo-trade-payment-alipay", Subdirectory: "channel", FDCode: "FD0231", Artifacts: "payment-alipay:SCH", OwnerUsername: "songqinghuan", DevUsernames: []string{"songqinghuan", "gaoyuchen"}, Description: "支付宝扣款与签名校验"},
+		{Identifier: "SBX_FM_PAY_ALI_STL", NameCn: "支付宝清结算上报", NameEn: "alipay-settlement", GroupID: "SBX_FG_PAYMENT", RepoName: "demo-trade-payment-alipay", Subdirectory: "settlement", FDCode: "FD0232", Artifacts: "payment-alipay:SCH", OwnerUsername: "songqinghuan", DevUsernames: []string{"songqinghuan"}, Description: "上报支付流水至清结算服务"},
+		{Identifier: "SBX_FM_PAY_WX_CH", NameCn: "微信渠道实现", NameEn: "wechat-channel", GroupID: "SBX_FG_PAYMENT", RepoName: "demo-trade-payment-wechat", Subdirectory: "channel", FDCode: "FD0233", Artifacts: "payment-wechat:SCH", OwnerUsername: "gaoyuchen", DevUsernames: []string{"gaoyuchen", "songqinghuan"}, Description: "微信支付扣款与回调签名"},
+		{Identifier: "SBX_FM_PAY_WX_STL", NameCn: "微信清结算上报", NameEn: "wechat-settlement", GroupID: "SBX_FG_PAYMENT", RepoName: "demo-trade-payment-wechat", Subdirectory: "settlement", FDCode: "FD0234", Artifacts: "payment-wechat:SCH", OwnerUsername: "gaoyuchen", DevUsernames: []string{"gaoyuchen"}, Description: "上报微信流水至清结算服务"},
+		// demo-java-billing-svc (3)
+		{Identifier: "SBX_FM_BILL_CTRL", NameCn: "账务接入层", NameEn: "controller", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/controller", FDCode: "FD0241", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "清结算入账请求接入"},
+		{Identifier: "SBX_FM_BILL_SVC", NameCn: "账务核心服务", NameEn: "service", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/service", FDCode: "FD0242", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "sunruoxi", DevUsernames: []string{"sunruoxi", "lujingxing"}, Description: "入账校验与记账服务"},
+		{Identifier: "SBX_FM_BILL_RECON", NameCn: "批次对账", NameEn: "reconcile", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/reconcile", FDCode: "FD0243", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "渠道日终对账摘要生成"},
+		// demo-py-risk-api (4)
 		{Identifier: "SBX_FM_RULES", NameCn: "风控规则", NameEn: "rules", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "rules", FDCode: "FD0301", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "shenmobai", DevUsernames: []string{"shenmobai", "wumingzhe"}, Description: "黑名单与阈值比对规则"},
 		{Identifier: "SBX_FM_SCORING", NameCn: "风险评分", NameEn: "scoring", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "scoring", FDCode: "FD0302", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "wumingzhe", DevUsernames: []string{"wumingzhe", "shenmobai"}, Description: "交易特征提取与实时评分"},
 		{Identifier: "SBX_FM_STORAGE", NameCn: "审计存储", NameEn: "storage", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "storage", FDCode: "FD0303", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "wumingzhe", DevUsernames: []string{"wumingzhe"}, Description: "风控告警查询与审计写入"},
 		{Identifier: "SBX_FM_RISK_API", NameCn: "风控接口", NameEn: "api", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "api", FDCode: "FD0304", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "shenmobai", DevUsernames: []string{"shenmobai", "wumingzhe"}, Description: "风控评估 HTTP 契约与处理器"},
+		// demo-trade-cli client (1)
+		{Identifier: "SBX_FM_CLI_CLIENT", NameCn: "网关调用客户端", NameEn: "cli-client", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-trade-cli", Subdirectory: "client", FDCode: "FD0205", Artifacts: "trade-cli:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo"}, Description: "调用 order-gateway 的 HTTP 客户端与退避"},
 	}
 }
 
@@ -453,10 +518,11 @@ func Down(ctx context.Context, db *gorm.DB) (*CleanSummary, error) {
 	}
 	sum := &CleanSummary{}
 
-	allowedNames := make([]string, 0, len(corpus.Repos()))
+	allowedNames := make([]string, 0, len(corpus.Repos())+1)
 	for _, spec := range corpus.Repos() {
 		allowedNames = append(allowedNames, spec.Name)
 	}
+	allowedNames = append(allowedNames, LegacyGatewayRepoName)
 
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 1. 删除 CODE_SANDBOX 整棵架构树（BFS 按叶节点到根节点倒序删除）
@@ -608,6 +674,23 @@ func collectSubtreeIDsPostOrder(tx *gorm.DB, rootID uint) ([]uint, error) {
 }
 
 func cleanupLegacySandboxRows(tx *gorm.DB, subByID map[string]*ArchitectureElement, validModIDs map[string]bool) error {
+	// 清理已拆分的旧版合并仓 demo-go-trade-gateway（仅限 source_type='sandbox'）
+	if err := tx.Where("source_type = ? AND name = ?", SandboxSourceType, LegacyGatewayRepoName).Delete(&Repository{}).Error; err != nil {
+		return err
+	}
+	// 清理已重构移除的旧版模块标识（如旧 SBX_FM_ACCOUNT/INVENTORY/PAYMENT）
+	var allMods []ArchitectureElement
+	if err := tx.Where("identifier LIKE ? AND type = ?", "SBX_FM_%", "module").Find(&allMods).Error; err != nil {
+		return err
+	}
+	for _, m := range allMods {
+		if !validModIDs[m.Identifier] {
+			if delErr := tx.Delete(&ArchitectureElement{}, m.ID).Error; delErr != nil {
+				return delErr
+			}
+		}
+	}
+
 	subIDs := make([]uint, 0, len(subByID))
 	for _, s := range subByID {
 		subIDs = append(subIDs, s.ID)

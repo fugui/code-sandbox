@@ -51,8 +51,13 @@ func List() []ScenarioInfo {
 		},
 		{
 			Name:        "pipeline-noncomply",
-			TargetRepo:  "demo-go-trade-gateway",
+			TargetRepo:  "demo-trade-order-gateway",
 			Description: "新建修改 pg/order.proto 的 MR（保留陈旧测试分支），用于演练 code-pipeline MR 看护与合规整改",
+		},
+		{
+			Name:        "contract-multi-impl-drift",
+			TargetRepo:  "demo-trade-payment-wechat",
+			Description: "在微信支付仓新建分支修改共享 pg/payment.proto 并提 MR（支付宝仓保持 v1），演练跨仓多实现契约分歧",
 		},
 		{
 			Name:        "reset-repos",
@@ -361,7 +366,7 @@ bool ParseFrameBatchManaged(size_t batch_size) {
 		}, nil
 
 	case "pipeline-noncomply":
-		goFiles, gErr := corpus.ReadRepoFiles("demo-go-trade-gateway")
+		gwFiles, gErr := corpus.ReadRepoFiles("demo-trade-order-gateway")
 		if gErr != nil {
 			return nil, gErr
 		}
@@ -369,7 +374,7 @@ bool ParseFrameBatchManaged(size_t batch_size) {
 		if err := c.ensureBranch(ctx, "1002", branch, "main"); err != nil {
 			return nil, err
 		}
-		origProto := string(goFiles["pg/order.proto"])
+		origProto := string(gwFiles["pg/order.proto"])
 		newProto := strings.Replace(origProto, "string channel = 4;", "string channel = 4;\n  string coupon_code = 5;", 1)
 		sha, cErr := c.commit(ctx, "1002", branch, "feat(proto): add coupon_code to CreateOrderRequest", []map[string]string{
 			{"action": "update", "file_path": "pg/order.proto", "content": newProto},
@@ -383,7 +388,34 @@ bool ParseFrameBatchManaged(size_t batch_size) {
 		}
 		return &RunResult{
 			Scenario: name,
-			Repo:     "demo-go-trade-gateway",
+			Repo:     "demo-trade-order-gateway",
+			Details:  map[string]any{"branch": branch, "commit_sha": sha, "mr_iid": iid, "mr_created": created},
+		}, nil
+
+	case "contract-multi-impl-drift":
+		wxFiles, wErr := corpus.ReadRepoFiles("demo-trade-payment-wechat")
+		if wErr != nil {
+			return nil, wErr
+		}
+		const branch = "feat/wechat-proto-v2"
+		if err := c.ensureBranch(ctx, "1008", branch, "main"); err != nil {
+			return nil, err
+		}
+		origProto := string(wxFiles["pg/payment.proto"])
+		newProto := strings.Replace(origProto, "string channel = 3;", "string channel = 3;\n  string open_id = 4;", 1)
+		sha, cErr := c.commit(ctx, "1008", branch, "feat(proto): add open_id to ChargeRequest in wechat impl", []map[string]string{
+			{"action": "update", "file_path": "pg/payment.proto", "content": newProto},
+		})
+		if cErr != nil {
+			return nil, cErr
+		}
+		iid, created, mErr := c.upsertMR(ctx, "1008", branch, "main", "feat(proto): 微信支付新增 open_id 字段", "仅修改微信实现仓共享契约，支付宝仓保持 v1，用于跨仓契约分歧演练。")
+		if mErr != nil {
+			return nil, mErr
+		}
+		return &RunResult{
+			Scenario: name,
+			Repo:     "demo-trade-payment-wechat",
 			Details:  map[string]any{"branch": branch, "commit_sha": sha, "mr_iid": iid, "mr_created": created},
 		}, nil
 

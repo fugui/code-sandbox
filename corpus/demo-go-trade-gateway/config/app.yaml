@@ -1,9 +1,0 @@
-server:
-  port: ":9100"
-  timeout_ms: 3000
-
-channels:
-  - name: "alipay"
-    enabled: true
-  - name: "wechat"
-    enabled: true

@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package tradegw.payment.v1;
+
+option go_package = "demo/tradegw/payment/v1;paymentv1";
+
+message ChargeRequest {
+  string order_id = 1;
+  int64 amount_cents = 2;
+  string channel = 3;
+}
+
+message ChargeResponse {
+  string tx_id = 1;
+  bool paid = 2;
+}
+
+service PaymentService {
+  rpc Charge(ChargeRequest) returns (ChargeResponse);
+}

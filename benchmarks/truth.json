@@ -302,7 +302,7 @@
     {
       "id": "go-map-race-tp",
       "kind": "TP",
-      "repo": "demo-go-trade-gateway",
+      "repo": "demo-trade-order-gateway",
       "file": "order/cache.go",
       "symbol": "Cache.PutFast",
       "line_start": 38,
@@ -313,7 +313,7 @@
     {
       "id": "go-goroutine-leak-tp",
       "kind": "TP",
-      "repo": "demo-go-trade-gateway",
+      "repo": "demo-trade-order-gateway",
       "file": "order/cache.go",
       "symbol": "Cache.ScheduleExpiryCheck",
       "line_start": 43,
@@ -324,7 +324,7 @@
     {
       "id": "go-unordered-hmac-tp",
       "kind": "TP",
-      "repo": "demo-go-trade-gateway",
+      "repo": "demo-trade-order-gateway",
       "file": "order/digest.go",
       "symbol": "ComputeRequestSignature",
       "line_start": 12,
@@ -335,7 +335,7 @@
     {
       "id": "go-unordered-hmac-tn",
       "kind": "TN",
-      "repo": "demo-go-trade-gateway",
+      "repo": "demo-trade-order-gateway",
       "file": "order/digest.go",
       "symbol": "ComputeCanonicalSignature",
       "line_start": 26,
@@ -345,15 +345,84 @@
       "defense_dimension": "SortedUpstream"
     },
     {
+      "id": "go-account-unordered-tp",
+      "kind": "TP",
+      "repo": "demo-trade-account-svc",
+      "file": "audit/checksum.go",
+      "symbol": "BuildRawBalanceDigest",
+      "line_start": 10,
+      "line_end": 16,
+      "task": "unordered-collection",
+      "category": "签名与摘要顺序不稳定"
+    },
+    {
+      "id": "go-account-unordered-tn",
+      "kind": "TN",
+      "repo": "demo-trade-account-svc",
+      "file": "audit/checksum.go",
+      "symbol": "BuildCanonicalBalanceDigest",
+      "line_start": 19,
+      "line_end": 30,
+      "task": "unordered-collection",
+      "category": "无问题",
+      "defense_dimension": "SortedUpstream"
+    },
+    {
+      "id": "go-inventory-reaper-leak-tp",
+      "kind": "TP",
+      "repo": "demo-trade-inventory-svc",
+      "file": "stock/reaper.go",
+      "symbol": "Warehouse.StartReservationReaper",
+      "line_start": 9,
+      "line_end": 18,
+      "task": "deep-review",
+      "category": "性能与运行效率-资源未释放"
+    },
+    {
+      "id": "go-inventory-reaper-ctx-tn",
+      "kind": "TN",
+      "repo": "demo-trade-inventory-svc",
+      "file": "stock/reaper.go",
+      "symbol": "Warehouse.RunReaperWithContext",
+      "line_start": 21,
+      "line_end": 34,
+      "task": "deep-review",
+      "category": "无问题",
+      "defense_dimension": "OwnershipTransfer"
+    },
+    {
+      "id": "go-alipay-canonical-sign-tn",
+      "kind": "TN",
+      "repo": "demo-trade-payment-alipay",
+      "file": "channel/signer.go",
+      "symbol": "BuildCanonicalSign",
+      "line_start": 12,
+      "line_end": 27,
+      "task": "unordered-collection",
+      "category": "无问题",
+      "defense_dimension": "SortedUpstream"
+    },
+    {
       "id": "go-hardcoded-key-tp",
       "kind": "TP",
-      "repo": "demo-go-trade-gateway",
-      "file": "payment/wechat.go",
+      "repo": "demo-trade-payment-wechat",
+      "file": "channel/wechat.go",
       "symbol": "wechatMerchantKey",
       "line_start": 5,
       "line_end": 5,
       "task": "deep-review",
       "category": "安全风险-敏感硬编码"
+    },
+    {
+      "id": "go-wechat-unordered-sign-tp",
+      "kind": "TP",
+      "repo": "demo-trade-payment-wechat",
+      "file": "channel/signer.go",
+      "symbol": "BuildNotifySignatureRaw",
+      "line_start": 11,
+      "line_end": 22,
+      "task": "unordered-collection",
+      "category": "签名与摘要顺序不稳定"
     },
     {
       "id": "py-float-eq-tp",
@@ -433,10 +502,46 @@
       "legacy_docs": ["docs/legacy-architecture.md"]
     },
     {
-      "repo": "demo-go-trade-gateway",
-      "expected_modules": ["order", "account", "inventory", "payment"],
-      "expected_proto_count": 2,
-      "key_configs": ["config/app.yaml", "go.mod"]
+      "repo": "demo-trade-order-gateway",
+      "expected_modules": ["order", "clients", "api"],
+      "expected_proto_count": 1,
+      "key_configs": ["config/gateway.yaml", "go.mod"],
+      "downstream_repos": ["demo-trade-account-svc", "demo-trade-inventory-svc", "demo-trade-payment-alipay", "demo-trade-payment-wechat", "demo-py-risk-api"]
+    },
+    {
+      "repo": "demo-trade-account-svc",
+      "expected_modules": ["ledger", "audit", "api"],
+      "expected_proto_count": 1,
+      "key_configs": ["config/account.yaml", "go.mod"],
+      "downstream_repos": []
+    },
+    {
+      "repo": "demo-trade-inventory-svc",
+      "expected_modules": ["stock", "catalog", "api"],
+      "expected_proto_count": 1,
+      "key_configs": ["config/inventory.yaml", "go.mod"],
+      "downstream_repos": []
+    },
+    {
+      "repo": "demo-trade-payment-alipay",
+      "expected_modules": ["channel", "settlement", "api"],
+      "expected_proto_count": 1,
+      "key_configs": ["config/alipay.yaml", "go.mod"],
+      "downstream_repos": ["demo-java-billing-svc"]
+    },
+    {
+      "repo": "demo-trade-payment-wechat",
+      "expected_modules": ["channel", "settlement", "api"],
+      "expected_proto_count": 1,
+      "key_configs": ["config/wechat.yaml", "go.mod"],
+      "downstream_repos": ["demo-java-billing-svc"]
+    },
+    {
+      "repo": "demo-trade-cli",
+      "expected_modules": ["commands", "client"],
+      "expected_proto_count": 0,
+      "key_configs": ["config/cli.yaml", "go.mod"],
+      "downstream_repos": ["demo-trade-order-gateway"]
     },
     {
       "repo": "demo-py-risk-api",

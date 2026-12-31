@@ -46,13 +46,18 @@ lint-corpus:
 		echo "WARN: python3 not found, skipping Python syntax check"; \
 	fi
 	@echo "Checking Go corpus vet..."
-	@tmp_go=$$(mktemp -d); \
-	cp -r corpus/demo-go-trade-gateway/. "$$tmp_go/" && \
-	mv "$$tmp_go/go.mod.tmpl" "$$tmp_go/go.mod" && \
-	(cd "$$tmp_go" && go vet ./...) ; \
-	status=$$?; \
-	rm -rf "$$tmp_go"; \
-	exit $$status
+	@for dir in $$(find corpus -maxdepth 1 -type d -name "demo-trade-*" | sort); do \
+		tmp_go=$$(mktemp -d); \
+		cp -r "$$dir/." "$$tmp_go/" && \
+		mv "$$tmp_go/go.mod.tmpl" "$$tmp_go/go.mod" && \
+		(cd "$$tmp_go" && go vet ./...) ; \
+		status=$$?; \
+		rm -rf "$$tmp_go"; \
+		if [ $$status -ne 0 ]; then \
+			echo "Go vet failed on $$dir"; \
+			exit $$status; \
+		fi; \
+	done
 	@echo "Go corpus vet OK"
 
 GO_PKGS := ./cmd/... ./config/... ./corpus ./pkg/...

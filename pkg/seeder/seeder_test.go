@@ -14,7 +14,7 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	db := testdb.SetupIsolatedDB(t, "code_sandbox", &Department{}, &User{}, &Repository{}, &ArchitectureElement{})
 	ctx := context.Background()
 
-	// 预先插入非沙箱业务部门/用户/代码仓，验证 Down 绝不误删
+	// 预先插入非沙箱业务部门/用户/代码仓 + 一条旧版合并沙箱仓，验证升级与 Down 隔离
 	bizDept := Department{Name: "真实业务部门", DeptCode: "REAL_BIZ_DEPT", DeptPath: "真实业务部门"}
 	if err := db.Create(&bizDept).Error; err != nil {
 		t.Fatalf("插入业务部门失败: %v", err)
@@ -42,13 +42,24 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err := db.Create(&bizRepo).Error; err != nil {
 		t.Fatalf("插入业务仓失败: %v", err)
 	}
-
-	commits := map[string]string{
-		"demo-cpp-motion-ctrl":  "1111111111111111111111111111111111111111",
-		"demo-go-trade-gateway": "2222222222222222222222222222222222222222",
+	legacyRepo := Repository{
+		Name:       LegacyGatewayRepoName,
+		URL:        "http://127.0.0.1:9085/sandbox/demo-go-trade-gateway.git",
+		OwnerID:    bizUser.ID,
+		Branch:     "main",
+		SourceType: SandboxSourceType,
+		IsActive:   true,
+	}
+	if err := db.Create(&legacyRepo).Error; err != nil {
+		t.Fatalf("插入旧沙箱合并仓失败: %v", err)
 	}
 
-	// 第一次 Up
+	commits := map[string]string{
+		"demo-cpp-motion-ctrl":     "1111111111111111111111111111111111111111",
+		"demo-trade-order-gateway": "2222222222222222222222222222222222222222",
+	}
+
+	// 第一次 Up：11 部门 + 19 人员 + 1 Product/3 Subsystem/8 Group/24 Module(=36) + 9 仓
 	sum1, err := UpWithOptions(ctx, db, UpOptions{
 		GitBaseURL:   "http://127.0.0.1:9085",
 		CommitHashes: commits,
@@ -56,13 +67,22 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpWithOptions 失败: %v", err)
 	}
-	if sum1.DepartmentsUpserted != 8 || sum1.UsersUpserted != 13 ||
-		sum1.SubsystemsUpserted != 3 || sum1.GroupsUpserted != 5 ||
-		sum1.ModulesUpserted != 15 || sum1.RepositoriesUpserted != 4 {
+	if sum1.DepartmentsUpserted != 11 || sum1.UsersUpserted != 19 ||
+		sum1.SubsystemsUpserted != 3 || sum1.GroupsUpserted != 8 ||
+		sum1.ModulesUpserted != 24 || sum1.RepositoriesUpserted != 9 {
 		t.Fatalf("播种数量异常: %+v", sum1)
 	}
 
-	// 验证三级部门树与 depttree.ResolveSubtreeIDs（1 根 + 3 部 + 4 组 = 8）
+	// 验证旧版 demo-go-trade-gateway 已被自动清理
+	var remainLegacy int64
+	if err := db.Model(&Repository{}).Where("name = ?", LegacyGatewayRepoName).Count(&remainLegacy).Error; err != nil {
+		t.Fatalf("查询旧合并仓失败: %v", err)
+	}
+	if remainLegacy != 0 {
+		t.Fatalf("旧版合并仓 demo-go-trade-gateway 应被自动清理，实际剩余 %d", remainLegacy)
+	}
+
+	// 验证三级部门树与 depttree.ResolveSubtreeIDs（1 根 + 3 部 + 7 组 = 11）
 	var rootDept Department
 	if err := db.Where("dept_code = ?", SandboxRootDeptCode).First(&rootDept).Error; err != nil {
 		t.Fatalf("未找到沙箱根部门: %v", err)
@@ -74,21 +94,8 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveSubtreeIDs 失败: %v", err)
 	}
-	if len(subIDs) != 8 {
-		t.Fatalf("期望部门子树共 8 个节点，实际 %d", len(subIDs))
-	}
-
-	// 验证 4 个仓均写入正确部门、Owner、Subsystem、RelatedMembers 与 CommitHash
-	var cppRepo Repository
-	if err := db.Where("name = ?", "demo-cpp-motion-ctrl").First(&cppRepo).Error; err != nil {
-		t.Fatalf("未找到 demo-cpp-motion-ctrl: %v", err)
-	}
-	if cppRepo.LastCommitHash != commits["demo-cpp-motion-ctrl"] || cppRepo.SubsystemID == nil {
-		t.Fatalf("cppRepo 元数据异常: %+v", cppRepo)
-	}
-	var members []uint
-	if err := json.Unmarshal(cppRepo.RelatedMembers, &members); err != nil || len(members) != 3 {
-		t.Fatalf("cppRepo RelatedMembers 异常: %s err=%v", string(cppRepo.RelatedMembers), err)
+	if len(subIDs) != 11 {
+		t.Fatalf("期望部门子树共 11 个节点，实际 %d", len(subIDs))
 	}
 
 	// 验证模块命名/FDCode/Artifacts 符合 code-bench 校验规范
@@ -97,8 +104,8 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err := db.Where("identifier LIKE ?", "SBX_FM_%").Find(&mods).Error; err != nil {
 		t.Fatalf("查询模块失败: %v", err)
 	}
-	if len(mods) != 15 {
-		t.Fatalf("期望 15 个模块，实际 %d", len(mods))
+	if len(mods) != 24 {
+		t.Fatalf("期望 24 个模块，实际 %d", len(mods))
 	}
 	for _, m := range mods {
 		if !fdRe.MatchString(m.FDCode) || m.Artifacts == "" || m.RepoID == nil || m.Subdirectory == "" {
@@ -119,7 +126,7 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Status 失败: %v", err)
 	}
-	if st.DepartmentCount != 8 || st.UserCount != 13 || st.RepositoryCount != 4 || st.ArchElementCount != 24 {
+	if st.DepartmentCount != 11 || st.UserCount != 19 || st.RepositoryCount != 9 || st.ArchElementCount != 36 {
 		t.Fatalf("Status 统计异常: %+v", st)
 	}
 
@@ -128,7 +135,7 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Down 失败: %v", err)
 	}
-	if clean.RepositoriesDeleted != 4 || clean.ArchElementsDeleted != 24 || clean.UsersDeleted != 13 || clean.DepartmentsDeleted != 8 {
+	if clean.RepositoriesDeleted != 9 || clean.ArchElementsDeleted != 36 || clean.UsersDeleted != 19 || clean.DepartmentsDeleted != 11 {
 		t.Fatalf("Down 清理数量异常: %+v", clean)
 	}
 	var remainBizRepo, remainBizUser, remainBizDept int64

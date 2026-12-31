@@ -1,0 +1,4 @@
+server:
+  listen_addr: ":9105"
+channel: "wechat"
+billing_url: "http://127.0.0.1:9300"

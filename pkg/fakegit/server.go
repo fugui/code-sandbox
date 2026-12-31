@@ -114,6 +114,12 @@ func defaultSandboxMembers() []*Member {
 		{ID: 7, Username: "sunruoxi", Name: "孙若曦", AccessLevel: 30},
 		{ID: 8, Username: "shenmobai", Name: "沈墨白", AccessLevel: 40},
 		{ID: 9, Username: "wumingzhe", Name: "吴明哲", AccessLevel: 30},
+		{ID: 10, Username: "guchangan", Name: "顾长安", AccessLevel: 40},
+		{ID: 11, Username: "xieyunshu", Name: "谢云舒", AccessLevel: 40},
+		{ID: 12, Username: "songqinghuan", Name: "宋清欢", AccessLevel: 40},
+		{ID: 13, Username: "hemingze", Name: "何明泽", AccessLevel: 30},
+		{ID: 14, Username: "linqingya", Name: "林清雅", AccessLevel: 30},
+		{ID: 15, Username: "gaoyuchen", Name: "高宇晨", AccessLevel: 40},
 	}
 }
 

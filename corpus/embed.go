@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Files 嵌入全部多语言活体靶场源码树。
+// Files 嵌入全部 9 个多语言活体靶场源码树。
 //
-//go:embed all:demo-cpp-motion-ctrl all:demo-go-trade-gateway all:demo-py-risk-api all:demo-java-billing-svc
+//go:embed all:demo-cpp-motion-ctrl all:demo-trade-order-gateway all:demo-py-risk-api all:demo-java-billing-svc all:demo-trade-account-svc all:demo-trade-inventory-svc all:demo-trade-payment-alipay all:demo-trade-payment-wechat all:demo-trade-cli
 var Files embed.FS
 
 // RepoSpec 描述单个内置靶场仓的固定元数据。
@@ -25,7 +25,7 @@ type RepoSpec struct {
 	NonCompliantBranchDemo bool
 }
 
-// Repos 返回 4 个内置靶场仓的固定清单。
+// Repos 返回 9 个内置靶场仓的固定清单。
 func Repos() []RepoSpec {
 	return []RepoSpec{
 		{
@@ -39,12 +39,12 @@ func Repos() []RepoSpec {
 		},
 		{
 			ProjectID:              1002,
-			Name:                   "demo-go-trade-gateway",
+			Name:                   "demo-trade-order-gateway",
 			Namespace:              "sandbox",
 			DefaultLang:            "Go",
 			SubsystemKey:           "SBX_TRADE",
-			Description:            "交易聚合网关服务（Go / 并发缓存 / 支付路由）",
-			Modules:                []string{"order", "account", "inventory", "payment"},
+			Description:            "交易订单编排网关（Go / 下游聚合 / 非合规反例）",
+			Modules:                []string{"order", "clients", "api"},
 			NonCompliantBranchDemo: true,
 		},
 		{
@@ -64,6 +64,52 @@ func Repos() []RepoSpec {
 			SubsystemKey: "SBX_TRADE",
 			Description:  "清结算对账服务（Java / Maven / 批次核对）",
 			Modules:      []string{"src/main/java/com/sandbox/billing/controller", "src/main/java/com/sandbox/billing/service", "src/main/java/com/sandbox/billing/reconcile"},
+		},
+		{
+			ProjectID:    1005,
+			Name:         "demo-trade-account-svc",
+			Namespace:    "sandbox",
+			DefaultLang:  "Go",
+			SubsystemKey: "SBX_TRADE",
+			Description:  "用户账户资产服务（Go / 账本扣款退款 / 对账摘要）",
+			Modules:      []string{"ledger", "audit", "api"},
+		},
+		{
+			ProjectID:    1006,
+			Name:         "demo-trade-inventory-svc",
+			Namespace:    "sandbox",
+			DefaultLang:  "Go",
+			SubsystemKey: "SBX_TRADE",
+			Description:  "商品库存履约服务（Go / 库存预占释放 / 过期回收）",
+			Modules:      []string{"stock", "catalog", "api"},
+		},
+		{
+			ProjectID:    1007,
+			Name:         "demo-trade-payment-alipay",
+			Namespace:    "sandbox",
+			DefaultLang:  "Go",
+			SubsystemKey: "SBX_TRADE",
+			Description:  "支付宝支付渠道服务（Go / 实现共享 payment.proto）",
+			Modules:      []string{"channel", "settlement", "api"},
+		},
+		{
+			ProjectID:              1008,
+			Name:                   "demo-trade-payment-wechat",
+			Namespace:              "sandbox",
+			DefaultLang:            "Go",
+			SubsystemKey:           "SBX_TRADE",
+			Description:            "微信支付渠道服务（Go / 实现共享 payment.proto / 非合规反例）",
+			Modules:                []string{"channel", "settlement", "api"},
+			NonCompliantBranchDemo: true,
+		},
+		{
+			ProjectID:    1009,
+			Name:         "demo-trade-cli",
+			Namespace:    "sandbox",
+			DefaultLang:  "Go",
+			SubsystemKey: "SBX_TRADE",
+			Description:  "交易终端客户端（Go / 上游调用 order-gateway）",
+			Modules:      []string{"commands", "client"},
 		},
 	}
 }

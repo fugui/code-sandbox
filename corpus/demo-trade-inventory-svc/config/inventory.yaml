@@ -1,0 +1,3 @@
+server:
+  listen_addr: ":9103"
+reservation_ttl_s: 300
