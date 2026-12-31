@@ -2,11 +2,13 @@ package seeder
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"code-common/backend/depttree"
 	"code-sandbox/corpus"
 
 	"gorm.io/datatypes"
@@ -14,20 +16,29 @@ import (
 )
 
 const (
-	SandboxDeptCode    = "SANDBOX_DEMO_DEPT"
-	SandboxDeptName    = "沙箱仿真研发部"
-	SandboxBotUsername = "sandbox-bot"
-	SandboxBotEmail    = "sandbox-bot@sandbox.local"
-	SandboxProductID   = "CODE_SANDBOX"
-	SandboxSourceType  = "sandbox"
+	LegacySandboxDeptCode = "SANDBOX_DEMO_DEPT"
+	LegacySandboxDeptName = "沙箱仿真研发部"
+
+	SandboxRootDeptCode = "SBX_ORG"
+	SandboxBotUsername  = "sandbox-bot"
+	SandboxBotEmail     = "sandbox-bot@sandbox.local"
+	SandboxProductID    = "CODE_SANDBOX"
+	SandboxSourceType   = "sandbox"
 )
+
+// UpOptions 描述沙箱播种参数。
+type UpOptions struct {
+	GitBaseURL   string
+	CommitHashes map[string]string // 可选：repoName -> main HEAD 40 位 SHA
+}
 
 // Summary 描述播种结果。
 type Summary struct {
-	DepartmentID         uint `json:"department_id"`
-	BotUserID            uint `json:"bot_user_id"`
+	DepartmentsUpserted  int  `json:"departments_upserted"`
+	UsersUpserted        int  `json:"users_upserted"`
 	ProductID            uint `json:"product_id"`
 	SubsystemsUpserted   int  `json:"subsystems_upserted"`
+	GroupsUpserted       int  `json:"groups_upserted"`
 	ModulesUpserted      int  `json:"modules_upserted"`
 	RepositoriesUpserted int  `json:"repositories_upserted"`
 }
@@ -36,141 +47,403 @@ type Summary struct {
 type CleanSummary struct {
 	RepositoriesDeleted int64 `json:"repositories_deleted"`
 	ArchElementsDeleted int64 `json:"arch_elements_deleted"`
-	BotUserDeleted      int64 `json:"bot_user_deleted"`
-	DepartmentDeleted   int64 `json:"department_deleted"`
+	UsersDeleted        int64 `json:"users_deleted"`
+	DepartmentsDeleted  int64 `json:"departments_deleted"`
 }
 
 // StatusSummary 描述当前数据库中沙箱记录统计。
 type StatusSummary struct {
+	DepartmentCount  int64    `json:"department_count"`
+	UserCount        int64    `json:"user_count"`
 	RepositoryCount  int64    `json:"repository_count"`
 	ArchElementCount int64    `json:"arch_element_count"`
 	Repositories     []string `json:"repositories"`
 }
 
-// Up 幂等播种沙箱部门、机器人用户、CODE_SANDBOX 架构树及 4 个靶场仓记录。
+type deptSpec struct {
+	Code       string
+	Name       string
+	ParentCode string
+	Level      int
+	LeaderEmp  string
+}
+
+type userSpec struct {
+	Username   string
+	Name       string
+	EmployeeID string
+	UniqueID   string
+	DeptCode   string
+	RolesJSON  string
+}
+
+type repoBindingSpec struct {
+	Name          string
+	DeptCode      string
+	OwnerUsername string
+	SubsystemID   string
+	MemberNames   []string
+}
+
+type groupSpec struct {
+	Identifier    string
+	NameCn        string
+	NameEn        string
+	SubsystemID   string
+	OwnerUsername string
+	Description   string
+}
+
+type moduleSpec struct {
+	Identifier    string
+	NameCn        string
+	NameEn        string
+	GroupID       string
+	RepoName      string
+	Subdirectory  string
+	FDCode        string
+	Artifacts     string
+	OwnerUsername string
+	DevUsernames  []string
+	Description   string
+}
+
+func deptSpecs() []deptSpec {
+	return []deptSpec{
+		{Code: "SBX_ORG", Name: "仿真研发中心", ParentCode: "", Level: 0, LeaderEmp: "SBX1001"},
+		{Code: "SBX_DEPT_EQUIP", Name: "精密装备软件部", ParentCode: "SBX_ORG", Level: 1, LeaderEmp: "SBX1002"},
+		{Code: "SBX_TEAM_MOTION", Name: "运动控制研发组", ParentCode: "SBX_DEPT_EQUIP", Level: 2, LeaderEmp: "SBX1003"},
+		{Code: "SBX_DEPT_TRADE", Name: "核心交易平台部", ParentCode: "SBX_ORG", Level: 1, LeaderEmp: "SBX1004"},
+		{Code: "SBX_TEAM_GW", Name: "交易网关研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1005"},
+		{Code: "SBX_TEAM_BILLING", Name: "清结算研发组", ParentCode: "SBX_DEPT_TRADE", Level: 2, LeaderEmp: "SBX1006"},
+		{Code: "SBX_DEPT_RISK", Name: "智能风控研发部", ParentCode: "SBX_ORG", Level: 1, LeaderEmp: "SBX1007"},
+		{Code: "SBX_TEAM_RISK", Name: "风控引擎研发组", ParentCode: "SBX_DEPT_RISK", Level: 2, LeaderEmp: "SBX1008"},
+	}
+}
+
+func userSpecs() []userSpec {
+	return []userSpec{
+		{Username: "sandbox-bot", Name: "沙箱机器人", EmployeeID: "SBX1000", UniqueID: "sbx-u-1000", DeptCode: "SBX_ORG", RolesJSON: `["user"]`},
+		{Username: "zhangmingyuan", Name: "张明远", EmployeeID: "SBX1001", UniqueID: "sbx-u-1001", DeptCode: "SBX_ORG", RolesJSON: `["user"]`},
+		{Username: "linzhiyuan", Name: "林致远", EmployeeID: "SBX1002", UniqueID: "sbx-u-1002", DeptCode: "SBX_DEPT_EQUIP", RolesJSON: `["user"]`},
+		{Username: "chenxinghe", Name: "陈星河", EmployeeID: "SBX1003", UniqueID: "sbx-u-1003", DeptCode: "SBX_TEAM_MOTION", RolesJSON: `["user"]`},
+		{Username: "zhoujiahe", Name: "周嘉禾", EmployeeID: "SBX1004", UniqueID: "sbx-u-1004", DeptCode: "SBX_DEPT_TRADE", RolesJSON: `["user"]`},
+		{Username: "suqinglan", Name: "苏清澜", EmployeeID: "SBX1005", UniqueID: "sbx-u-1005", DeptCode: "SBX_TEAM_GW", RolesJSON: `["user"]`},
+		{Username: "lujingxing", Name: "陆景行", EmployeeID: "SBX1006", UniqueID: "sbx-u-1006", DeptCode: "SBX_TEAM_BILLING", RolesJSON: `["user"]`},
+		{Username: "xuzhiwei", Name: "许知微", EmployeeID: "SBX1007", UniqueID: "sbx-u-1007", DeptCode: "SBX_DEPT_RISK", RolesJSON: `["user"]`},
+		{Username: "shenmobai", Name: "沈墨白", EmployeeID: "SBX1008", UniqueID: "sbx-u-1008", DeptCode: "SBX_TEAM_RISK", RolesJSON: `["user"]`},
+		{Username: "wangsiyuan", Name: "王思源", EmployeeID: "SBX1009", UniqueID: "sbx-u-1009", DeptCode: "SBX_TEAM_MOTION", RolesJSON: `["user"]`},
+		{Username: "zhaozimo", Name: "赵子墨", EmployeeID: "SBX1010", UniqueID: "sbx-u-1010", DeptCode: "SBX_TEAM_GW", RolesJSON: `["user"]`},
+		{Username: "sunruoxi", Name: "孙若曦", EmployeeID: "SBX1011", UniqueID: "sbx-u-1011", DeptCode: "SBX_TEAM_BILLING", RolesJSON: `["user"]`},
+		{Username: "wumingzhe", Name: "吴明哲", EmployeeID: "SBX1012", UniqueID: "sbx-u-1012", DeptCode: "SBX_TEAM_RISK", RolesJSON: `["user"]`},
+	}
+}
+
+func repoBindings() map[string]repoBindingSpec {
+	return map[string]repoBindingSpec{
+		"demo-cpp-motion-ctrl": {
+			Name:          "demo-cpp-motion-ctrl",
+			DeptCode:      "SBX_TEAM_MOTION",
+			OwnerUsername: "chenxinghe",
+			SubsystemID:   "SBX_MOTION",
+			MemberNames:   []string{"chenxinghe", "wangsiyuan", "linzhiyuan"},
+		},
+		"demo-go-trade-gateway": {
+			Name:          "demo-go-trade-gateway",
+			DeptCode:      "SBX_TEAM_GW",
+			OwnerUsername: "suqinglan",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"suqinglan", "zhaozimo", "zhoujiahe"},
+		},
+		"demo-java-billing-svc": {
+			Name:          "demo-java-billing-svc",
+			DeptCode:      "SBX_TEAM_BILLING",
+			OwnerUsername: "lujingxing",
+			SubsystemID:   "SBX_TRADE",
+			MemberNames:   []string{"lujingxing", "sunruoxi", "zhoujiahe"},
+		},
+		"demo-py-risk-api": {
+			Name:          "demo-py-risk-api",
+			DeptCode:      "SBX_TEAM_RISK",
+			OwnerUsername: "shenmobai",
+			SubsystemID:   "SBX_RISK",
+			MemberNames:   []string{"shenmobai", "wumingzhe", "xuzhiwei"},
+		},
+	}
+}
+
+func groupSpecs() []groupSpec {
+	return []groupSpec{
+		{Identifier: "SBX_FG_MOTION_CORE", NameCn: "核心控制功能组", NameEn: "Motion Core Group", SubsystemID: "SBX_MOTION", OwnerUsername: "chenxinghe", Description: "伺服轴控制与传感器标定功能组"},
+		{Identifier: "SBX_FG_MOTION_PROTO", NameCn: "通信配置功能组", NameEn: "Motion Protocol Group", SubsystemID: "SBX_MOTION", OwnerUsername: "chenxinghe", Description: "协议编解码与运行配置功能组"},
+		{Identifier: "SBX_FG_TRADE_GW", NameCn: "交易网关功能组", NameEn: "Trade Gateway Group", SubsystemID: "SBX_TRADE", OwnerUsername: "suqinglan", Description: "订单编排、账户、库存与支付路由功能组"},
+		{Identifier: "SBX_FG_BILLING", NameCn: "清结算对账功能组", NameEn: "Billing Group", SubsystemID: "SBX_TRADE", OwnerUsername: "lujingxing", Description: "清结算入账与批次对账功能组"},
+		{Identifier: "SBX_FG_RISK_ENGINE", NameCn: "风控评分功能组", NameEn: "Risk Engine Group", SubsystemID: "SBX_RISK", OwnerUsername: "shenmobai", Description: "风控规则、特征评分与审计存储功能组"},
+	}
+}
+
+func moduleSpecs() []moduleSpec {
+	return []moduleSpec{
+		{Identifier: "SBX_FM_MOTION", NameCn: "运动轴控制", NameEn: "motion", GroupID: "SBX_FG_MOTION_CORE", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "motion", FDCode: "FD0101", Artifacts: "libmotion_axis.so:LCH,MCH", OwnerUsername: "chenxinghe", DevUsernames: []string{"chenxinghe", "wangsiyuan"}, Description: "轴状态机、轨迹规划与遥测上报"},
+		{Identifier: "SBX_FM_SENSOR", NameCn: "传感器标定", NameEn: "sensor", GroupID: "SBX_FG_MOTION_CORE", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "sensor", FDCode: "FD0102", Artifacts: "libsensor_calib.so:LCH", OwnerUsername: "wangsiyuan", DevUsernames: []string{"wangsiyuan", "chenxinghe"}, Description: "激光零偏标定与帧缓冲解析"},
+		{Identifier: "SBX_FM_PROTOCOL", NameCn: "协议编解码", NameEn: "protocol", GroupID: "SBX_FG_MOTION_PROTO", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "protocol", FDCode: "FD0103", Artifacts: "libmotion_proto.so:SCH,LCH", OwnerUsername: "chenxinghe", DevUsernames: []string{"chenxinghe", "wangsiyuan"}, Description: "JSON/Protobuf 编解码与指令分发"},
+		{Identifier: "SBX_FM_CONFIG", NameCn: "配置管理", NameEn: "config", GroupID: "SBX_FG_MOTION_PROTO", RepoName: "demo-cpp-motion-ctrl", Subdirectory: "config", FDCode: "FD0104", Artifacts: "motion-ctrl-srv:LCH", OwnerUsername: "wangsiyuan", DevUsernames: []string{"wangsiyuan"}, Description: "运行参数加载与合法性校验"},
+		{Identifier: "SBX_FM_ORDER", NameCn: "订单编排", NameEn: "order", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "order", FDCode: "FD0201", Artifacts: "trade-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan", "zhaozimo"}, Description: "订单主流程编排、缓存与摘要签名"},
+		{Identifier: "SBX_FM_ACCOUNT", NameCn: "账户账本", NameEn: "account", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "account", FDCode: "FD0202", Artifacts: "trade-gateway:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo", "suqinglan"}, Description: "用户余额查询与扣减入账"},
+		{Identifier: "SBX_FM_INVENTORY", NameCn: "库存管理", NameEn: "inventory", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "inventory", FDCode: "FD0203", Artifacts: "trade-gateway:SCH", OwnerUsername: "zhaozimo", DevUsernames: []string{"zhaozimo"}, Description: "商品库存预占与释放"},
+		{Identifier: "SBX_FM_PAYMENT", NameCn: "支付路由", NameEn: "payment", GroupID: "SBX_FG_TRADE_GW", RepoName: "demo-go-trade-gateway", Subdirectory: "payment", FDCode: "FD0204", Artifacts: "trade-gateway:SCH", OwnerUsername: "suqinglan", DevUsernames: []string{"suqinglan", "zhaozimo"}, Description: "支付宝/微信多渠道支付路由"},
+		{Identifier: "SBX_FM_BILL_CTRL", NameCn: "账务接入层", NameEn: "controller", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/controller", FDCode: "FD0205", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "清结算入账请求接入"},
+		{Identifier: "SBX_FM_BILL_SVC", NameCn: "账务核心服务", NameEn: "service", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/service", FDCode: "FD0206", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "sunruoxi", DevUsernames: []string{"sunruoxi", "lujingxing"}, Description: "入账校验与记账服务"},
+		{Identifier: "SBX_FM_BILL_RECON", NameCn: "批次对账", NameEn: "reconcile", GroupID: "SBX_FG_BILLING", RepoName: "demo-java-billing-svc", Subdirectory: "src/main/java/com/sandbox/billing/reconcile", FDCode: "FD0207", Artifacts: "billing-svc.jar:SCH", OwnerUsername: "lujingxing", DevUsernames: []string{"lujingxing", "sunruoxi"}, Description: "渠道日终对账摘要生成"},
+		{Identifier: "SBX_FM_RULES", NameCn: "风控规则", NameEn: "rules", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "rules", FDCode: "FD0301", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "shenmobai", DevUsernames: []string{"shenmobai", "wumingzhe"}, Description: "黑名单与阈值比对规则"},
+		{Identifier: "SBX_FM_SCORING", NameCn: "风险评分", NameEn: "scoring", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "scoring", FDCode: "FD0302", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "wumingzhe", DevUsernames: []string{"wumingzhe", "shenmobai"}, Description: "交易特征提取与实时评分"},
+		{Identifier: "SBX_FM_STORAGE", NameCn: "审计存储", NameEn: "storage", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "storage", FDCode: "FD0303", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "wumingzhe", DevUsernames: []string{"wumingzhe"}, Description: "风控告警查询与审计写入"},
+		{Identifier: "SBX_FM_RISK_API", NameCn: "风控接口", NameEn: "api", GroupID: "SBX_FG_RISK_ENGINE", RepoName: "demo-py-risk-api", Subdirectory: "api", FDCode: "FD0304", Artifacts: "risk-api-pkg:SCH", OwnerUsername: "shenmobai", DevUsernames: []string{"shenmobai", "wumingzhe"}, Description: "风控评估 HTTP 契约与处理器"},
+	}
+}
+
+// Up 幂等播种沙箱三级部门树、多角色研发人员、四级架构树及 4 个靶场仓记录。
 func Up(ctx context.Context, db *gorm.DB, gitBaseURL string) (*Summary, error) {
+	return UpWithOptions(ctx, db, UpOptions{GitBaseURL: gitBaseURL})
+}
+
+// UpWithOptions 幂等播种完整 CodeBench 沙箱演示数据，并可选写入各仓真实 HEAD Commit Hash。
+func UpWithOptions(ctx context.Context, db *gorm.DB, opts UpOptions) (*Summary, error) {
 	if db == nil {
 		return nil, errors.New("db 不能为空")
 	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	baseURL := strings.TrimRight(strings.TrimSpace(gitBaseURL), "/")
+	baseURL := strings.TrimRight(strings.TrimSpace(opts.GitBaseURL), "/")
 	if baseURL == "" {
 		baseURL = "http://127.0.0.1:9085"
 	}
 
 	sum := &Summary{}
-	dept, err := ensureDepartment(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	sum.DepartmentID = dept.ID
+	var err error
+	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. 构建三级部门树（回写规范 id_path / dept_path）
+		deptsByCode := make(map[string]*Department)
+		for _, spec := range deptSpecs() {
+			var parent *Department
+			if spec.ParentCode != "" {
+				parent = deptsByCode[spec.ParentCode]
+			}
+			dept, dErr := ensureDepartment(tx, spec, parent)
+			if dErr != nil {
+				return dErr
+			}
+			deptsByCode[spec.Code] = dept
+			sum.DepartmentsUpserted++
+		}
 
-	botUser, err := ensureBotUser(ctx, db, dept.ID)
-	if err != nil {
-		return nil, err
-	}
-	sum.BotUserID = botUser.ID
+		// 2. 构建多角色研发人员并绑定所属部门路径
+		usersByName := make(map[string]*User)
+		usersByEmp := make(map[string]*User)
+		for _, spec := range userSpecs() {
+			dept := deptsByCode[spec.DeptCode]
+			if dept == nil {
+				return fmt.Errorf("未找到用户 %s 所属部门 %s", spec.Username, spec.DeptCode)
+			}
+			u, uErr := ensureUser(tx, spec, dept)
+			if uErr != nil {
+				return uErr
+			}
+			usersByName[spec.Username] = u
+			usersByEmp[spec.EmployeeID] = u
+			sum.UsersUpserted++
+		}
 
-	product, err := ensureArchElement(ctx, db, ArchitectureElement{
-		Identifier:  SandboxProductID,
-		NameCn:      "现网仿真靶场",
-		NameEn:      "Code Sandbox",
-		Type:        "product",
-		OwnerID:     &botUser.ID,
-		Description: "用于封闭网络离线联调与演示的数字孪生产品树",
-		CreatedBy:   &botUser.ID,
-		UpdatedBy:   &botUser.ID,
+		// 3. 回写各级部门负责人（LeaderID / ManagerEmpNo）
+		for _, spec := range deptSpecs() {
+			dept := deptsByCode[spec.Code]
+			leader := usersByEmp[spec.LeaderEmp]
+			if dept == nil || leader == nil {
+				continue
+			}
+			if uErr := tx.Model(&Department{}).Where("id = ?", dept.ID).Updates(map[string]any{
+				"leader_id":      leader.ID,
+				"manager_emp_no": leader.EmployeeID,
+			}).Error; uErr != nil {
+				return fmt.Errorf("更新部门 %s 负责人失败: %w", spec.Code, uErr)
+			}
+		}
+
+		productOwner := usersByName["zhangmingyuan"]
+		if productOwner == nil {
+			return errors.New("缺少沙箱产品负责人 zhangmingyuan")
+		}
+
+		// 4. 播种 Product 与 3 个 Subsystem
+		product, pErr := ensureArchElement(tx, ArchitectureElement{
+			Identifier:  SandboxProductID,
+			NameCn:      "现网仿真靶场",
+			NameEn:      "Code Sandbox",
+			Type:        "product",
+			OwnerID:     &productOwner.ID,
+			Description: "用于封闭网络离线联调与演示的数字孪生产品树",
+			CreatedBy:   &productOwner.ID,
+			UpdatedBy:   &productOwner.ID,
+		})
+		if pErr != nil {
+			return pErr
+		}
+		sum.ProductID = product.ID
+
+		subDefs := []struct {
+			ID            string
+			Name          string
+			En            string
+			OwnerUsername string
+			Desc          string
+		}{
+			{ID: "SBX_MOTION", Name: "运动控制子系统", En: "Motion Control", OwnerUsername: "linzhiyuan", Desc: "精密多轴运动控制与传感器采集子系统"},
+			{ID: "SBX_TRADE", Name: "交易结算子系统", En: "Trade & Billing", OwnerUsername: "zhoujiahe", Desc: "交易聚合网关与清结算对账子系统"},
+			{ID: "SBX_RISK", Name: "风控评估子系统", En: "Risk Engine", OwnerUsername: "xuzhiwei", Desc: "实时风控规则引擎与评分审计子系统"},
+		}
+		subByID := make(map[string]*ArchitectureElement, len(subDefs))
+		for _, sd := range subDefs {
+			owner := usersByName[sd.OwnerUsername]
+			el, sErr := ensureArchElement(tx, ArchitectureElement{
+				Identifier:  sd.ID,
+				NameCn:      sd.Name,
+				NameEn:      sd.En,
+				Type:        "subsystem",
+				ParentID:    &product.ID,
+				OwnerID:     &owner.ID,
+				Description: sd.Desc,
+				CreatedBy:   &productOwner.ID,
+				UpdatedBy:   &productOwner.ID,
+			})
+			if sErr != nil {
+				return sErr
+			}
+			subByID[sd.ID] = el
+			sum.SubsystemsUpserted++
+		}
+
+		// 5. 播种 5 个功能组（Group）
+		groupByID := make(map[string]*ArchitectureElement, len(groupSpecs()))
+		for _, gs := range groupSpecs() {
+			sub := subByID[gs.SubsystemID]
+			owner := usersByName[gs.OwnerUsername]
+			el, gErr := ensureArchElement(tx, ArchitectureElement{
+				Identifier:  gs.Identifier,
+				NameCn:      gs.NameCn,
+				NameEn:      gs.NameEn,
+				Type:        "group",
+				ParentID:    &sub.ID,
+				OwnerID:     &owner.ID,
+				Description: gs.Description,
+				CreatedBy:   &productOwner.ID,
+				UpdatedBy:   &productOwner.ID,
+			})
+			if gErr != nil {
+				return gErr
+			}
+			groupByID[gs.Identifier] = el
+			sum.GroupsUpserted++
+		}
+
+		// 6. 播种 4 个代码仓（绑定三级部门、负责人、子系统、相关成员、HEAD Hash）
+		bindings := repoBindings()
+		repoByName := make(map[string]*Repository)
+		for _, spec := range corpus.Repos() {
+			bind, ok := bindings[spec.Name]
+			if !ok {
+				return fmt.Errorf("未配置仓库 %s 的沙箱组织绑定", spec.Name)
+			}
+			dept := deptsByCode[bind.DeptCode]
+			owner := usersByName[bind.OwnerUsername]
+			subEl := subByID[bind.SubsystemID]
+			memberIDs := make([]uint, 0, len(bind.MemberNames))
+			for _, mn := range bind.MemberNames {
+				if mu := usersByName[mn]; mu != nil {
+					memberIDs = append(memberIDs, mu.ID)
+				}
+			}
+			memberRaw, mErr := json.Marshal(memberIDs)
+			if mErr != nil {
+				return fmt.Errorf("序列化仓库 %s related_members 失败: %w", spec.Name, mErr)
+			}
+			repoURL := fmt.Sprintf("%s/%s/%s.git", baseURL, spec.Namespace, spec.Name)
+			commitHash := strings.TrimSpace(opts.CommitHashes[spec.Name])
+			repo, rErr := upsertRepo(tx, Repository{
+				DepartmentID:     &dept.ID,
+				Name:             spec.Name,
+				ProjectID:        strconv.FormatInt(spec.ProjectID, 10),
+				URL:              repoURL,
+				HTTPURL:          repoURL,
+				OwnerID:          owner.ID,
+				Branch:           "main",
+				SubsystemID:      &subEl.ID,
+				ServiceGroup:     bind.SubsystemID,
+				RelatedMembers:   datatypes.JSON(memberRaw),
+				IsActive:         true,
+				LastCommitHash:   commitHash,
+				SourceType:       SandboxSourceType,
+				ManagedGroupPath: spec.Namespace,
+			})
+			if rErr != nil {
+				return rErr
+			}
+			repoByName[spec.Name] = repo
+			sum.RepositoriesUpserted++
+		}
+
+		// 7. 播种 15 个功能模块（Module，绑定 FDCode / Artifacts / RepoID / Subdirectory / RelatedDevelopers）
+		validModIDs := make(map[string]bool, len(moduleSpecs()))
+		for _, ms := range moduleSpecs() {
+			grp := groupByID[ms.GroupID]
+			repo := repoByName[ms.RepoName]
+			owner := usersByName[ms.OwnerUsername]
+			devKeys := make([]string, 0, len(ms.DevUsernames))
+			for _, dn := range ms.DevUsernames {
+				if du := usersByName[dn]; du != nil {
+					devKeys = append(devKeys, strconv.FormatUint(uint64(du.ID), 10))
+				}
+			}
+			devRaw, dErr := json.Marshal(devKeys)
+			if dErr != nil {
+				return fmt.Errorf("序列化模块 %s related_developers 失败: %w", ms.Identifier, dErr)
+			}
+			_, mErr := ensureArchElement(tx, ArchitectureElement{
+				Identifier:        ms.Identifier,
+				NameCn:            ms.NameCn,
+				NameEn:            ms.NameEn,
+				Type:              "module",
+				ParentID:          &grp.ID,
+				OwnerID:           &owner.ID,
+				RepoID:            &repo.ID,
+				Subdirectory:      ms.Subdirectory,
+				FDCode:            ms.FDCode,
+				Artifacts:         ms.Artifacts,
+				RelatedDevelopers: datatypes.JSON(devRaw),
+				Description:       ms.Description,
+				CreatedBy:         &productOwner.ID,
+				UpdatedBy:         &productOwner.ID,
+			})
+			if mErr != nil {
+				return mErr
+			}
+			validModIDs[ms.Identifier] = true
+			sum.ModulesUpserted++
+		}
+
+		// 8. 平滑升级：清理旧版 3 层直挂模块与旧单层部门 SANDBOX_DEMO_DEPT
+		if err := cleanupLegacySandboxRows(tx, subByID, validModIDs); err != nil {
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	sum.ProductID = product.ID
-
-	subDefs := []struct {
-		ID   string
-		Name string
-		En   string
-	}{
-		{ID: "SBX_MOTION", Name: "运动控制子系统", En: "Motion Control"},
-		{ID: "SBX_TRADE", Name: "交易结算子系统", En: "Trade & Billing"},
-		{ID: "SBX_RISK", Name: "风控评估子系统", En: "Risk Engine"},
-	}
-	subMap := make(map[string]*ArchitectureElement, len(subDefs))
-	for _, sd := range subDefs {
-		el, sErr := ensureArchElement(ctx, db, ArchitectureElement{
-			Identifier:  sd.ID,
-			NameCn:      sd.Name,
-			NameEn:      sd.En,
-			Type:        "subsystem",
-			ParentID:    &product.ID,
-			OwnerID:     &botUser.ID,
-			Description: "沙箱子系统 " + sd.Name,
-			CreatedBy:   &botUser.ID,
-			UpdatedBy:   &botUser.ID,
-		})
-		if sErr != nil {
-			return nil, sErr
-		}
-		subMap[sd.ID] = el
-		sum.SubsystemsUpserted++
-	}
-
-	for _, spec := range corpus.Repos() {
-		repoURL := fmt.Sprintf("%s/%s/%s.git", baseURL, spec.Namespace, spec.Name)
-		subEl := subMap[spec.SubsystemKey]
-		var subID *uint
-		if subEl != nil {
-			sid := subEl.ID
-			subID = &sid
-		}
-
-		repo, rErr := upsertRepo(ctx, db, Repository{
-			DepartmentID:     &dept.ID,
-			Name:             spec.Name,
-			ProjectID:        strconv.FormatInt(spec.ProjectID, 10),
-			URL:              repoURL,
-			HTTPURL:          repoURL,
-			OwnerID:          botUser.ID,
-			Branch:           "main",
-			SubsystemID:      subID,
-			ServiceGroup:     spec.SubsystemKey,
-			IsActive:         true,
-			SourceType:       SandboxSourceType,
-			ManagedGroupPath: spec.Namespace,
-		})
-		if rErr != nil {
-			return nil, rErr
-		}
-		sum.RepositoriesUpserted++
-
-		for _, modSubdir := range spec.Modules {
-			modIdent := buildModuleIdentifier(spec.SubsystemKey, modSubdir)
-			_, mErr := ensureArchElement(ctx, db, ArchitectureElement{
-				Identifier:   modIdent,
-				NameCn:       modShortName(modSubdir),
-				NameEn:       modShortName(modSubdir),
-				Type:         "module",
-				ParentID:     subID,
-				OwnerID:      &botUser.ID,
-				RepoID:       &repo.ID,
-				Subdirectory: modSubdir,
-				Description:  fmt.Sprintf("%s/%s", spec.Name, modSubdir),
-				CreatedBy:    &botUser.ID,
-				UpdatedBy:    &botUser.ID,
-			})
-			if mErr != nil {
-				return nil, mErr
-			}
-			sum.ModulesUpserted++
-		}
-	}
-
 	return sum, nil
 }
 
-// Down 严格按沙箱命名空间与 source_type 清理数据，绝不误删业务库数据。
+// Down 严格按沙箱命名空间与 source_type 清理全部沙箱数据，绝不误删业务库数据。
 func Down(ctx context.Context, db *gorm.DB) (*CleanSummary, error) {
 	if db == nil {
 		return nil, errors.New("db 不能为空")
@@ -186,78 +459,83 @@ func Down(ctx context.Context, db *gorm.DB) (*CleanSummary, error) {
 	}
 
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. 删除 CODE_SANDBOX 产品树（module -> subsystem -> product，避免外键约束冲突）
+		// 1. 删除 CODE_SANDBOX 整棵架构树（BFS 按叶节点到根节点倒序删除）
 		var product ArchitectureElement
 		if pErr := tx.Where("identifier = ? AND type = ?", SandboxProductID, "product").First(&product).Error; pErr == nil {
-			var subIDs []uint
-			if sErr := tx.Model(&ArchitectureElement{}).Where("parent_id = ?", product.ID).Pluck("id", &subIDs).Error; sErr != nil {
-				return sErr
+			orderedIDs, bfsErr := collectSubtreeIDsPostOrder(tx, product.ID)
+			if bfsErr != nil {
+				return bfsErr
 			}
-			if len(subIDs) > 0 {
-				resMod := tx.Where("parent_id IN ?", subIDs).Delete(&ArchitectureElement{})
-				if resMod.Error != nil {
-					return resMod.Error
+			for _, id := range orderedIDs {
+				res := tx.Delete(&ArchitectureElement{}, id)
+				if res.Error != nil {
+					return res.Error
 				}
-				sum.ArchElementsDeleted += resMod.RowsAffected
-				resSub := tx.Where("id IN ?", subIDs).Delete(&ArchitectureElement{})
-				if resSub.Error != nil {
-					return resSub.Error
-				}
-				sum.ArchElementsDeleted += resSub.RowsAffected
+				sum.ArchElementsDeleted += res.RowsAffected
 			}
-			resProd := tx.Delete(&ArchitectureElement{}, product.ID)
-			if resProd.Error != nil {
-				return resProd.Error
-			}
-			sum.ArchElementsDeleted += resProd.RowsAffected
 		} else if !errors.Is(pErr, gorm.ErrRecordNotFound) {
 			return pErr
 		}
 
-		// 2. 删除沙箱 repositories（双重约束：source_type='sandbox' 且名称匹配内置靶场清单）
+		// 2. 删除沙箱 repositories（双重约束：source_type='sandbox' 且名称在白名单内）
 		resRepo := tx.Where("source_type = ? AND name IN ?", SandboxSourceType, allowedNames).Delete(&Repository{})
 		if resRepo.Error != nil {
 			return resRepo.Error
 		}
 		sum.RepositoriesDeleted = resRepo.RowsAffected
 
-		// 3. 若机器人账号无其余仓库引用则删除
-		var botUser User
-		if uErr := tx.Where("email = ? AND username = ?", SandboxBotEmail, SandboxBotUsername).First(&botUser).Error; uErr == nil {
-			var remainRepos int64
-			if cErr := tx.Model(&Repository{}).Where("owner_id = ?", botUser.ID).Count(&remainRepos).Error; cErr != nil {
-				return cErr
-			}
-			if remainRepos == 0 {
-				resUser := tx.Delete(&User{}, botUser.ID)
-				if resUser.Error != nil {
-					return resUser.Error
-				}
-				sum.BotUserDeleted = resUser.RowsAffected
-			}
-		} else if !errors.Is(uErr, gorm.ErrRecordNotFound) {
+		// 3. 置空沙箱部门的 leader_id，解除删除沙箱用户时的外键引用
+		if uErr := tx.Model(&Department{}).
+			Where("dept_code LIKE ? OR dept_code = ?", "SBX_%", LegacySandboxDeptCode).
+			Updates(map[string]any{"leader_id": nil, "manager_emp_no": ""}).Error; uErr != nil {
 			return uErr
 		}
 
-		// 4. 若沙箱部门无其余用户与仓库引用则删除
-		var dept Department
-		if dErr := tx.Where("dept_code = ? AND name = ?", SandboxDeptCode, SandboxDeptName).First(&dept).Error; dErr == nil {
-			var remainUsers, remainRepos int64
-			if cErr := tx.Model(&User{}).Where("department_id = ?", dept.ID).Count(&remainUsers).Error; cErr != nil {
+		// 4. 删除未被任何非沙箱仓引用的 @sandbox.local 沙箱用户
+		var sandboxUsers []User
+		if err := tx.Where("email LIKE ?", "%@sandbox.local").Find(&sandboxUsers).Error; err != nil {
+			return err
+		}
+		for _, u := range sandboxUsers {
+			var remainRepos int64
+			if cErr := tx.Model(&Repository{}).Where("owner_id = ?", u.ID).Count(&remainRepos).Error; cErr != nil {
 				return cErr
 			}
-			if cErr := tx.Model(&Repository{}).Where("department_id = ?", dept.ID).Count(&remainRepos).Error; cErr != nil {
+			if remainRepos > 0 {
+				continue
+			}
+			resUser := tx.Delete(&User{}, u.ID)
+			if resUser.Error != nil {
+				return resUser.Error
+			}
+			sum.UsersDeleted += resUser.RowsAffected
+		}
+
+		// 5. 按 level DESC 从叶子到根删除无剩余引用的沙箱部门（兼容旧 SANDBOX_DEMO_DEPT）
+		var sandboxDepts []Department
+		if err := tx.Where("dept_code LIKE ? OR dept_code = ?", "SBX_%", LegacySandboxDeptCode).
+			Order("level DESC, id DESC").
+			Find(&sandboxDepts).Error; err != nil {
+			return err
+		}
+		for _, d := range sandboxDepts {
+			var remainUsers, remainRepos, remainChildren int64
+			if cErr := tx.Model(&User{}).Where("department_id = ?", d.ID).Count(&remainUsers).Error; cErr != nil {
 				return cErr
 			}
-			if remainUsers == 0 && remainRepos == 0 {
-				resDept := tx.Delete(&Department{}, dept.ID)
+			if cErr := tx.Model(&Repository{}).Where("department_id = ?", d.ID).Count(&remainRepos).Error; cErr != nil {
+				return cErr
+			}
+			if cErr := tx.Model(&Department{}).Where("parent_id = ?", d.ID).Count(&remainChildren).Error; cErr != nil {
+				return cErr
+			}
+			if remainUsers == 0 && remainRepos == 0 && remainChildren == 0 {
+				resDept := tx.Delete(&Department{}, d.ID)
 				if resDept.Error != nil {
 					return resDept.Error
 				}
-				sum.DepartmentDeleted = resDept.RowsAffected
+				sum.DepartmentsDeleted += resDept.RowsAffected
 			}
-		} else if !errors.Is(dErr, gorm.ErrRecordNotFound) {
-			return dErr
 		}
 		return nil
 	})
@@ -283,69 +561,197 @@ func Status(ctx context.Context, db *gorm.DB) (*StatusSummary, error) {
 	for _, r := range repos {
 		names = append(names, r.Name)
 	}
-	var archCount int64
+	var archCount, deptCount, userCount int64
 	if err := db.WithContext(ctx).Model(&ArchitectureElement{}).
 		Where("identifier = ? OR identifier LIKE ?", SandboxProductID, "SBX_%").
 		Count(&archCount).Error; err != nil {
 		return nil, err
 	}
+	if err := db.WithContext(ctx).Model(&Department{}).
+		Where("dept_code LIKE ? OR dept_code = ?", "SBX_%", LegacySandboxDeptCode).
+		Count(&deptCount).Error; err != nil {
+		return nil, err
+	}
+	if err := db.WithContext(ctx).Model(&User{}).
+		Where("email LIKE ?", "%@sandbox.local").
+		Count(&userCount).Error; err != nil {
+		return nil, err
+	}
 	return &StatusSummary{
+		DepartmentCount:  deptCount,
+		UserCount:        userCount,
 		RepositoryCount:  int64(len(repos)),
 		ArchElementCount: archCount,
 		Repositories:     names,
 	}, nil
 }
 
-func ensureDepartment(ctx context.Context, db *gorm.DB) (*Department, error) {
-	var dept Department
-	err := db.WithContext(ctx).Where("dept_code = ? OR name = ?", SandboxDeptCode, SandboxDeptName).First(&dept).Error
-	if err == nil {
-		return &dept, nil
+func collectSubtreeIDsPostOrder(tx *gorm.DB, rootID uint) ([]uint, error) {
+	levels := [][]uint{{rootID}}
+	frontier := []uint{rootID}
+	for len(frontier) > 0 {
+		var children []uint
+		if err := tx.Model(&ArchitectureElement{}).Where("parent_id IN ?", frontier).Pluck("id", &children).Error; err != nil {
+			return nil, err
+		}
+		if len(children) == 0 {
+			break
+		}
+		levels = append(levels, children)
+		frontier = children
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	var out []uint
+	for i := len(levels) - 1; i >= 0; i-- {
+		out = append(out, levels[i]...)
+	}
+	return out, nil
+}
+
+func cleanupLegacySandboxRows(tx *gorm.DB, subByID map[string]*ArchitectureElement, validModIDs map[string]bool) error {
+	subIDs := make([]uint, 0, len(subByID))
+	for _, s := range subByID {
+		subIDs = append(subIDs, s.ID)
+	}
+	if len(subIDs) > 0 {
+		var legacyMods []ArchitectureElement
+		if err := tx.Where("parent_id IN ? AND type = ?", subIDs, "module").Find(&legacyMods).Error; err != nil {
+			return err
+		}
+		for _, lm := range legacyMods {
+			if !validModIDs[lm.Identifier] {
+				if delErr := tx.Delete(&ArchitectureElement{}, lm.ID).Error; delErr != nil {
+					return delErr
+				}
+			}
+		}
+	}
+
+	var legacyDept Department
+	if err := tx.Where("dept_code = ? AND name = ?", LegacySandboxDeptCode, LegacySandboxDeptName).First(&legacyDept).Error; err == nil {
+		var remainUsers, remainRepos int64
+		if cErr := tx.Model(&User{}).Where("department_id = ?", legacyDept.ID).Count(&remainUsers).Error; cErr != nil {
+			return cErr
+		}
+		if cErr := tx.Model(&Repository{}).Where("department_id = ?", legacyDept.ID).Count(&remainRepos).Error; cErr != nil {
+			return cErr
+		}
+		if remainUsers == 0 && remainRepos == 0 {
+			if delErr := tx.Delete(&Department{}, legacyDept.ID).Error; delErr != nil {
+				return delErr
+			}
+		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return nil
+}
+
+func ensureDepartment(tx *gorm.DB, spec deptSpec, parent *Department) (*Department, error) {
+	var dept Department
+	err := tx.Where("dept_code = ?", spec.Code).First(&dept).Error
+	var parentID *uint
+	parentIDPath := ""
+	parentDeptPath := ""
+	if parent != nil {
+		pid := parent.ID
+		parentID = &pid
+		parentIDPath = parent.IDPath
+		parentDeptPath = parent.DeptPath
+	}
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		dept = Department{
+			Name:      spec.Name,
+			DeptCode:  spec.Code,
+			ParentID:  parentID,
+			Level:     spec.Level,
+			ExtSource: SandboxSourceType,
+		}
+		if cErr := tx.Create(&dept).Error; cErr != nil {
+			return nil, fmt.Errorf("创建沙箱部门 %s 失败: %w", spec.Code, cErr)
+		}
+	} else if err != nil {
 		return nil, err
 	}
-	dept = Department{
-		Name:     SandboxDeptName,
-		DeptCode: SandboxDeptCode,
-		DeptPath: SandboxDeptName,
+
+	idPath := depttree.BuildIDPath(parentIDPath, dept.ID)
+	deptPath := depttree.BuildDeptPath(parentDeptPath, spec.Name)
+	updates := map[string]any{
+		"name":       spec.Name,
+		"dept_code":  spec.Code,
+		"parent_id":  parentID,
+		"level":      spec.Level,
+		"id_path":    idPath,
+		"dept_path":  deptPath,
+		"ext_source": SandboxSourceType,
 	}
-	if err := db.WithContext(ctx).Create(&dept).Error; err != nil {
-		return nil, fmt.Errorf("创建沙箱部门失败: %w", err)
+	if uErr := tx.Model(&dept).Updates(updates).Error; uErr != nil {
+		return nil, fmt.Errorf("更新沙箱部门 %s 路径失败: %w", spec.Code, uErr)
 	}
+	dept.ParentID = parentID
+	dept.Level = spec.Level
+	dept.IDPath = idPath
+	dept.DeptPath = deptPath
 	return &dept, nil
 }
 
-func ensureBotUser(ctx context.Context, db *gorm.DB, deptID uint) (*User, error) {
+func ensureUser(tx *gorm.DB, spec userSpec, dept *Department) (*User, error) {
+	email := spec.Username + "@sandbox.local"
 	var u User
-	err := db.WithContext(ctx).Where("email = ?", SandboxBotEmail).First(&u).Error
-	if err == nil {
+	err := tx.Where("email = ?", email).First(&u).Error
+	uidCopy := spec.UniqueID
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		u = User{
+			UniqueID:     &uidCopy,
+			EmployeeID:   spec.EmployeeID,
+			EmployeeType: "FTE",
+			Email:        email,
+			Username:     spec.Username,
+			Name:         spec.Name,
+			Password:     "!disabled-sandbox-account!",
+			RegMethod:    SandboxSourceType,
+			IsActive:     true,
+			Roles:        datatypes.JSON(spec.RolesJSON),
+			DepartmentID: &dept.ID,
+			IDPath:       dept.IDPath,
+			DeptPath:     dept.DeptPath,
+		}
+		if cErr := tx.Create(&u).Error; cErr != nil {
+			return nil, fmt.Errorf("创建沙箱用户 %s 失败: %w", spec.Username, cErr)
+		}
 		return &u, nil
 	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
+	if err != nil {
 		return nil, err
 	}
-	u = User{
-		Email:        SandboxBotEmail,
-		Username:     SandboxBotUsername,
-		Name:         "沙箱机器人",
-		Password:     "!disabled-sandbox-account!",
-		RegMethod:    "local",
-		IsActive:     true,
-		Roles:        datatypes.JSON(`["user"]`),
-		DepartmentID: &deptID,
+	updates := map[string]any{
+		"unique_id":     spec.UniqueID,
+		"employee_id":   spec.EmployeeID,
+		"employee_type": "FTE",
+		"username":      spec.Username,
+		"name":          spec.Name,
+		"reg_method":    SandboxSourceType,
+		"is_active":     true,
+		"roles":         datatypes.JSON(spec.RolesJSON),
+		"department_id": dept.ID,
+		"id_path":       dept.IDPath,
+		"dept_path":     dept.DeptPath,
 	}
-	if err := db.WithContext(ctx).Create(&u).Error; err != nil {
-		return nil, fmt.Errorf("创建沙箱机器人用户失败: %w", err)
+	if uErr := tx.Model(&u).Updates(updates).Error; uErr != nil {
+		return nil, fmt.Errorf("更新沙箱用户 %s 失败: %w", spec.Username, uErr)
 	}
+	u.EmployeeID = spec.EmployeeID
+	u.DepartmentID = &dept.ID
+	u.IDPath = dept.IDPath
+	u.DeptPath = dept.DeptPath
 	return &u, nil
 }
 
-func ensureArchElement(ctx context.Context, db *gorm.DB, desired ArchitectureElement) (*ArchitectureElement, error) {
+func ensureArchElement(tx *gorm.DB, desired ArchitectureElement) (*ArchitectureElement, error) {
 	var el ArchitectureElement
-	err := db.WithContext(ctx).Where("identifier = ? AND type = ?", desired.Identifier, desired.Type).First(&el).Error
+	err := tx.Where("identifier = ? AND type = ?", desired.Identifier, desired.Type).First(&el).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		if cErr := db.WithContext(ctx).Create(&desired).Error; cErr != nil {
+		if cErr := tx.Create(&desired).Error; cErr != nil {
 			return nil, fmt.Errorf("创建架构元素 %s 失败: %w", desired.Identifier, cErr)
 		}
 		return &desired, nil
@@ -354,26 +760,29 @@ func ensureArchElement(ctx context.Context, db *gorm.DB, desired ArchitectureEle
 		return nil, err
 	}
 	updates := map[string]any{
-		"name_cn":      desired.NameCn,
-		"name_en":      desired.NameEn,
-		"parent_id":    desired.ParentID,
-		"owner_id":     desired.OwnerID,
-		"repo_id":      desired.RepoID,
-		"subdirectory": desired.Subdirectory,
-		"description":  desired.Description,
-		"updated_by":   desired.UpdatedBy,
+		"name_cn":            desired.NameCn,
+		"name_en":            desired.NameEn,
+		"parent_id":          desired.ParentID,
+		"owner_id":           desired.OwnerID,
+		"repo_id":            desired.RepoID,
+		"subdirectory":       desired.Subdirectory,
+		"fd_code":            desired.FDCode,
+		"artifacts":          desired.Artifacts,
+		"related_developers": desired.RelatedDevelopers,
+		"description":        desired.Description,
+		"updated_by":         desired.UpdatedBy,
 	}
-	if uErr := db.WithContext(ctx).Model(&el).Updates(updates).Error; uErr != nil {
+	if uErr := tx.Model(&el).Updates(updates).Error; uErr != nil {
 		return nil, fmt.Errorf("更新架构元素 %s 失败: %w", desired.Identifier, uErr)
 	}
 	return &el, nil
 }
 
-func upsertRepo(ctx context.Context, db *gorm.DB, desired Repository) (*Repository, error) {
+func upsertRepo(tx *gorm.DB, desired Repository) (*Repository, error) {
 	var existing Repository
-	err := db.WithContext(ctx).Where("name = ?", desired.Name).First(&existing).Error
+	err := tx.Where("name = ?", desired.Name).First(&existing).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		if cErr := db.WithContext(ctx).Create(&desired).Error; cErr != nil {
+		if cErr := tx.Create(&desired).Error; cErr != nil {
 			return nil, fmt.Errorf("创建沙箱仓库 %s 失败: %w", desired.Name, cErr)
 		}
 		return &desired, nil
@@ -393,25 +802,16 @@ func upsertRepo(ctx context.Context, db *gorm.DB, desired Repository) (*Reposito
 		"branch":             desired.Branch,
 		"subsystem_id":       desired.SubsystemID,
 		"service_group":      desired.ServiceGroup,
+		"related_members":    desired.RelatedMembers,
 		"is_active":          desired.IsActive,
 		"source_type":        SandboxSourceType,
 		"managed_group_path": desired.ManagedGroupPath,
 	}
-	if uErr := db.WithContext(ctx).Model(&existing).Updates(updates).Error; uErr != nil {
+	if desired.LastCommitHash != "" {
+		updates["last_commit_hash"] = desired.LastCommitHash
+	}
+	if uErr := tx.Model(&existing).Updates(updates).Error; uErr != nil {
 		return nil, fmt.Errorf("更新沙箱仓库 %s 失败: %w", desired.Name, uErr)
 	}
 	return &existing, nil
-}
-
-func modShortName(subdir string) string {
-	trimmed := strings.Trim(strings.ReplaceAll(subdir, "\\", "/"), "/")
-	if idx := strings.LastIndex(trimmed, "/"); idx >= 0 {
-		return trimmed[idx+1:]
-	}
-	return trimmed
-}
-
-func buildModuleIdentifier(subsystemKey, subdir string) string {
-	short := strings.ToUpper(modShortName(subdir))
-	return subsystemKey + "_" + short
 }

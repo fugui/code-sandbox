@@ -31,6 +31,7 @@ code-sandbox serve (:9085)
 make test && make build
 
 # 2. 初始化本地裸仓并播种共享数据库（需先配置 config.yaml）
+#    幂等写入：8 个三级部门树 + 13 名研发人员 + 1 Product/3 Subsystem/5 Group/15 Module 四级架构树 + 4 个绑定好的代码仓（含真实 main HEAD SHA）
 cp config.yaml.example config.yaml
 ./code-sandbox up
 

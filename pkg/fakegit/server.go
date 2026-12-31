@@ -90,6 +90,33 @@ func (s *Server) ReposRoot() string {
 	return s.reposRoot
 }
 
+// RepoHeadCommits 返回各内置靶场裸仓当前 main 分支 HEAD 40 位提交哈希。
+func (s *Server) RepoHeadCommits() map[string]string {
+	out := make(map[string]string)
+	for _, spec := range corpus.Repos() {
+		bareDir := s.bareRepoPath(spec.Namespace, spec.Name)
+		sha, err := runGit(bareDir, "rev-parse", "refs/heads/main")
+		if err == nil && sha != "" {
+			out[spec.Name] = sha
+		}
+	}
+	return out
+}
+
+func defaultSandboxMembers() []*Member {
+	return []*Member{
+		{ID: 1, Username: "sandbox-bot", Name: "沙箱机器人", AccessLevel: 50},
+		{ID: 2, Username: "chenxinghe", Name: "陈星河", AccessLevel: 40},
+		{ID: 3, Username: "wangsiyuan", Name: "王思源", AccessLevel: 30},
+		{ID: 4, Username: "suqinglan", Name: "苏清澜", AccessLevel: 40},
+		{ID: 5, Username: "zhaozimo", Name: "赵子墨", AccessLevel: 30},
+		{ID: 6, Username: "lujingxing", Name: "陆景行", AccessLevel: 40},
+		{ID: 7, Username: "sunruoxi", Name: "孙若曦", AccessLevel: 30},
+		{ID: 8, Username: "shenmobai", Name: "沈墨白", AccessLevel: 40},
+		{ID: 9, Username: "wumingzhe", Name: "吴明哲", AccessLevel: 30},
+	}
+}
+
 // EnsureCorpusRepos 幂等初始化 sandbox 群组与 4 个内置靶场裸仓（打上 sandbox-v1 标签）。
 func (s *Server) EnsureCorpusRepos() error {
 	s.store.mu.Lock()
@@ -170,11 +197,7 @@ func (s *Server) EnsureCorpusRepos() error {
 				}
 				s.store.data.NextProtectID++
 			}
-			s.store.data.Members[spec.ProjectID] = []*Member{
-				{ID: 1, Username: "sandbox-bot", Name: "Sandbox Bot", AccessLevel: 50},
-				{ID: 2, Username: "alice", Name: "Alice Chen", AccessLevel: 40},
-				{ID: 3, Username: "bob", Name: "Bob Lin", AccessLevel: 30},
-			}
+			s.store.data.Members[spec.ProjectID] = defaultSandboxMembers()
 		}
 		if err := s.store.saveLocked(); err != nil {
 			s.store.mu.Unlock()
@@ -321,11 +344,7 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request, escapedPath s
 	case r.Method == http.MethodGet && len(segs) == 3 && segs[0] == "groups" && segs[2] == "projects":
 		s.handleListGroupProjects(w, segs[1])
 	case r.Method == http.MethodGet && len(segs) == 1 && segs[0] == "users":
-		writeJSON(w, http.StatusOK, []Member{
-			{ID: 1, Username: "sandbox-bot", Name: "Sandbox Bot", AccessLevel: 50},
-			{ID: 2, Username: "alice", Name: "Alice Chen", AccessLevel: 40},
-			{ID: 3, Username: "bob", Name: "Bob Lin", AccessLevel: 30},
-		})
+		writeJSON(w, http.StatusOK, defaultSandboxMembers())
 	case r.Method == http.MethodGet && len(segs) == 1 && segs[0] == "projects":
 		s.handleListProjects(w)
 	case r.Method == http.MethodPost && len(segs) == 1 && segs[0] == "projects":
