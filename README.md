@@ -13,7 +13,7 @@ code-sandbox serve (:9085)
 
 可配合升级后的 `code-pipeline/gitlab-proxy (:9080)` 模拟企业网关、Webhook 多播与 `403 CH.00401008` / `429` 故障注入。
 
-## 2. 内置 9 仓靶场矩阵与外置真值
+## 2. 内置 12 仓靶场矩阵（9 业务微服务仓 + 3 联邦文档仓）与外置真值
 
 交易链路形成真实的 3 跳跨仓拓扑：`demo-trade-cli` → `demo-trade-order-gateway` → `{account, inventory, payment-alipay, payment-wechat, py-risk-api}` → `demo-java-billing-svc`（其中 `alipay` 与 `wechat` 共享同一 `tradegw.payment.v1.PaymentService` 契约）。
 
@@ -28,17 +28,20 @@ code-sandbox serve (:9085)
 | `demo-trade-payment-alipay` | `1007` | Go | 支付渠道研发组 | 支付宝渠道实现（共享 `pg/payment.proto`，安全合规标杆仓） |
 | `demo-trade-payment-wechat` | `1008` | Go | 支付渠道研发组 | 微信渠道实现（共享 `pg/payment.proto`，预置陈旧分支 + 非合规反例） |
 | `demo-trade-cli` | `1009` | Go | 交易网关研发组 | 交易终端客户端（纯上游调用方） |
+| `archdoc-system` | `1101` | Markdown | 仿真研发中心 | **L1 顶层文档仓**：`catalog.yaml` / `glossary.yaml` / 安全红线 / `releases/v1.0.0/manifest.yaml`（自动绑定 `system`） |
+| `archdoc-product` | `1102` | Markdown | 仿真研发中心 | **L1.5 产品文档仓**：产品总览、交易三跳时序、编码护栏（自动绑定 `CODE_SANDBOX`，供 `SBX_TRADE`/`SBX_RISK` 继承） |
+| `archdoc-subsystem-motion` | `1103` | Markdown | 精密装备软件部 | **L2 子系统文档仓**：`subsystem.yaml`、状态机、实时性红线、排障手册（自动绑定 `SBX_MOTION`） |
 
 > 所有正反样本标注与跨仓依赖预期均外置存放在 [`benchmarks/truth.json`](./benchmarks/truth.json)，靶场源码本身不包含任何剧透注释。
 
 ## 3. 快速开始
 
 ```bash
-# 1. 构建并校验（含 C++ / Python / 6 个 Go 仓语法检查与隔离 PG 播种单测）
+# 1. 构建并校验（含 C++ / Python / 6 个 Go 仓语法检查、文档仓 Frontmatter 校验与隔离 PG 播种单测）
 make test && make build
 
 # 2. 初始化本地裸仓并播种共享数据库（需先配置 config.yaml）
-#    幂等写入：11 个三级部门树 + 19 名研发人员 + 1 Product/3 Subsystem/8 Group/24 Module 四级架构树 + 9 个绑定好的代码仓（含真实 main HEAD SHA）
+#    幂等写入：11 个三级部门树 + 19 名研发人员 + 36 个四级架构节点 + 12 个代码仓（9 业务 + 3 文档）+ 3 条 archdoc_scope_doc_repos 绑定
 cp config.yaml.example config.yaml
 ./code-sandbox up
 

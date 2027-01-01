@@ -1,0 +1,22 @@
+version: "1.0"
+terms:
+  - canonical: "急停"
+    aliases: ["E-Stop", "STO", "EmergencyStop", "安全转矩关闭"]
+    domain: "motion"
+    description: "触发轴速度归零并进入 Fault 保护态的安全指令"
+  - canonical: "零偏校准"
+    aliases: ["激光标定", "Zero Bias Calibration", "Offset Calibration"]
+    domain: "motion"
+    description: "消除激光传感器零点漂移的周期性标定流程"
+  - canonical: "支付渠道契约"
+    aliases: ["PaymentService", "多实现支付接口", "双渠道支付"]
+    domain: "trade"
+    description: "由支付宝与微信支付仓共同实现的 tradegw.payment.v1.PaymentService 接口"
+  - canonical: "日终对账"
+    aliases: ["清结算核对", "Reconciliation", "批次摘要"]
+    domain: "trade"
+    description: "汇总各渠道流水并生成稳定确定性对账摘要的批处理过程"
+  - canonical: "槽位对账"
+    aliases: ["Slot Reconciliation", "物理词法定桩"]
+    domain: "governance"
+    description: "基于词法锚点跨版本对齐缺陷记录以消除行号漂移重复建单的机制"

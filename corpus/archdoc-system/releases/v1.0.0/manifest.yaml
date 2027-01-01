@@ -1,0 +1,16 @@
+release: "v1.0.0"
+frozen_at: "2027-01-01"
+arch_repos:
+  archdoc-system: "sandbox-v1"
+  archdoc-product: "sandbox-v1"
+  archdoc-subsystem-motion: "sandbox-v1"
+service_repos:
+  demo-cpp-motion-ctrl: "sandbox-v1"
+  demo-trade-order-gateway: "sandbox-v1"
+  demo-py-risk-api: "sandbox-v1"
+  demo-java-billing-svc: "sandbox-v1"
+  demo-trade-account-svc: "sandbox-v1"
+  demo-trade-inventory-svc: "sandbox-v1"
+  demo-trade-payment-alipay: "sandbox-v1"
+  demo-trade-payment-wechat: "sandbox-v1"
+  demo-trade-cli: "sandbox-v1"

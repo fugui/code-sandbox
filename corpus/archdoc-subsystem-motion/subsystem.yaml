@@ -1,0 +1,11 @@
+id: "motion"
+name: "运动控制子系统"
+owner: "linzhiyuan"
+sil_level: "SIL-2"
+services:
+  - name: "demo-cpp-motion-ctrl"
+    repo: "http://127.0.0.1:9085/sandbox/demo-cpp-motion-ctrl.git"
+    modules: ["motion", "sensor", "protocol", "config"]
+depends_on:
+  - "doc://sys/safety/interlock"
+  - "doc://product/sandbox/overview"

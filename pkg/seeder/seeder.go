@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -35,30 +36,33 @@ type UpOptions struct {
 
 // Summary 描述播种结果。
 type Summary struct {
-	DepartmentsUpserted  int  `json:"departments_upserted"`
-	UsersUpserted        int  `json:"users_upserted"`
-	ProductID            uint `json:"product_id"`
-	SubsystemsUpserted   int  `json:"subsystems_upserted"`
-	GroupsUpserted       int  `json:"groups_upserted"`
-	ModulesUpserted      int  `json:"modules_upserted"`
-	RepositoriesUpserted int  `json:"repositories_upserted"`
+	DepartmentsUpserted     int  `json:"departments_upserted"`
+	UsersUpserted           int  `json:"users_upserted"`
+	ProductID               uint `json:"product_id"`
+	SubsystemsUpserted      int  `json:"subsystems_upserted"`
+	GroupsUpserted          int  `json:"groups_upserted"`
+	ModulesUpserted         int  `json:"modules_upserted"`
+	RepositoriesUpserted    int  `json:"repositories_upserted"`
+	DocRepoBindingsUpserted int  `json:"doc_repo_bindings_upserted"`
 }
 
 // CleanSummary 描述隔离清理结果。
 type CleanSummary struct {
-	RepositoriesDeleted int64 `json:"repositories_deleted"`
-	ArchElementsDeleted int64 `json:"arch_elements_deleted"`
-	UsersDeleted        int64 `json:"users_deleted"`
-	DepartmentsDeleted  int64 `json:"departments_deleted"`
+	RepositoriesDeleted    int64 `json:"repositories_deleted"`
+	ArchElementsDeleted    int64 `json:"arch_elements_deleted"`
+	DocRepoBindingsDeleted int64 `json:"doc_repo_bindings_deleted"`
+	UsersDeleted           int64 `json:"users_deleted"`
+	DepartmentsDeleted     int64 `json:"departments_deleted"`
 }
 
 // StatusSummary 描述当前数据库中沙箱记录统计。
 type StatusSummary struct {
-	DepartmentCount  int64    `json:"department_count"`
-	UserCount        int64    `json:"user_count"`
-	RepositoryCount  int64    `json:"repository_count"`
-	ArchElementCount int64    `json:"arch_element_count"`
-	Repositories     []string `json:"repositories"`
+	DepartmentCount     int64    `json:"department_count"`
+	UserCount           int64    `json:"user_count"`
+	RepositoryCount     int64    `json:"repository_count"`
+	ArchElementCount    int64    `json:"arch_element_count"`
+	DocRepoBindingCount int64    `json:"doc_repo_binding_count"`
+	Repositories        []string `json:"repositories"`
 }
 
 type deptSpec struct {
@@ -213,6 +217,27 @@ func repoBindings() map[string]repoBindingSpec {
 			OwnerUsername: "shenmobai",
 			SubsystemID:   "SBX_RISK",
 			MemberNames:   []string{"shenmobai", "wumingzhe", "xuzhiwei"},
+		},
+		"archdoc-system": {
+			Name:          "archdoc-system",
+			DeptCode:      "SBX_ORG",
+			OwnerUsername: "zhangmingyuan",
+			SubsystemID:   "",
+			MemberNames:   []string{"zhangmingyuan", "linzhiyuan", "zhoujiahe", "xuzhiwei"},
+		},
+		"archdoc-product": {
+			Name:          "archdoc-product",
+			DeptCode:      "SBX_ORG",
+			OwnerUsername: "zhangmingyuan",
+			SubsystemID:   "",
+			MemberNames:   []string{"zhangmingyuan", "zhoujiahe", "xuzhiwei"},
+		},
+		"archdoc-subsystem-motion": {
+			Name:          "archdoc-subsystem-motion",
+			DeptCode:      "SBX_DEPT_EQUIP",
+			OwnerUsername: "linzhiyuan",
+			SubsystemID:   "SBX_MOTION",
+			MemberNames:   []string{"linzhiyuan", "chenxinghe", "wangsiyuan"},
 		},
 	}
 }
@@ -421,7 +446,13 @@ func UpWithOptions(ctx context.Context, db *gorm.DB, opts UpOptions) (*Summary, 
 			}
 			dept := deptsByCode[bind.DeptCode]
 			owner := usersByName[bind.OwnerUsername]
-			subEl := subByID[bind.SubsystemID]
+			var subIDPtr *uint
+			if bind.SubsystemID != "" {
+				if subEl := subByID[bind.SubsystemID]; subEl != nil {
+					sid := subEl.ID
+					subIDPtr = &sid
+				}
+			}
 			memberIDs := make([]uint, 0, len(bind.MemberNames))
 			for _, mn := range bind.MemberNames {
 				if mu := usersByName[mn]; mu != nil {
@@ -442,7 +473,7 @@ func UpWithOptions(ctx context.Context, db *gorm.DB, opts UpOptions) (*Summary, 
 				HTTPURL:          repoURL,
 				OwnerID:          owner.ID,
 				Branch:           "main",
-				SubsystemID:      &subEl.ID,
+				SubsystemID:      subIDPtr,
 				ServiceGroup:     bind.SubsystemID,
 				RelatedMembers:   datatypes.JSON(memberRaw),
 				IsActive:         true,
@@ -496,7 +527,58 @@ func UpWithOptions(ctx context.Context, db *gorm.DB, opts UpOptions) (*Summary, 
 			sum.ModulesUpserted++
 		}
 
-		// 8. 平滑升级：清理旧版 3 层直挂模块与旧单层部门 SANDBOX_DEMO_DEPT
+		// 8. 若共享库存在 archdoc_scope_doc_repos 表，幂等绑定 3 层联邦文档仓（SBX_TRADE/SBX_RISK 留白演示向上继承）
+		if tx.Migrator().HasTable((ScopeDocRepoBinding{}).TableName()) {
+			bindingsToSeed := []struct {
+				ScopeKey   string
+				ScopeLevel string
+				ArchID     *uint
+				RepoName   string
+			}{
+				{ScopeKey: "system", ScopeLevel: "system", ArchID: nil, RepoName: "archdoc-system"},
+				{ScopeKey: fmt.Sprintf("arch:%d", product.ID), ScopeLevel: "product", ArchID: &product.ID, RepoName: "archdoc-product"},
+			}
+			if subMotion := subByID["SBX_MOTION"]; subMotion != nil {
+				sid := subMotion.ID
+				bindingsToSeed = append(bindingsToSeed, struct {
+					ScopeKey   string
+					ScopeLevel string
+					ArchID     *uint
+					RepoName   string
+				}{ScopeKey: fmt.Sprintf("arch:%d", sid), ScopeLevel: "subsystem", ArchID: &sid, RepoName: "archdoc-subsystem-motion"})
+			}
+			for _, bs := range bindingsToSeed {
+				docRepo := repoByName[bs.RepoName]
+				if docRepo == nil {
+					continue
+				}
+				rec := ScopeDocRepoBinding{
+					ScopeKey:       bs.ScopeKey,
+					ScopeLevel:     bs.ScopeLevel,
+					ArchElementID:  bs.ArchID,
+					RepoID:         docRepo.ID,
+					DocRootPath:    "",
+					Branch:         "main",
+					SyncMode:       "git_ssot",
+					RepoRole:       "docs_only",
+					AutoIndex:      true,
+					LastSyncStatus: "never",
+					UpdatedBy:      &productOwner.ID,
+				}
+				if bErr := tx.Clauses(clause.OnConflict{
+					Columns: []clause.Column{{Name: "scope_key"}},
+					DoUpdates: clause.AssignmentColumns([]string{
+						"scope_level", "arch_element_id", "repo_id", "doc_root_path",
+						"branch", "sync_mode", "repo_role", "auto_index", "updated_by",
+					}),
+				}).Create(&rec).Error; bErr != nil {
+					return fmt.Errorf("绑定文档仓 %s (%s) 失败: %w", bs.RepoName, bs.ScopeKey, bErr)
+				}
+				sum.DocRepoBindingsUpserted++
+			}
+		}
+
+		// 9. 平滑升级：清理旧版 3 层直挂模块与旧单层部门 SANDBOX_DEMO_DEPT
 		if err := cleanupLegacySandboxRows(tx, subByID, validModIDs); err != nil {
 			return err
 		}
@@ -543,7 +625,24 @@ func Down(ctx context.Context, db *gorm.DB) (*CleanSummary, error) {
 			return pErr
 		}
 
-		// 2. 删除沙箱 repositories（双重约束：source_type='sandbox' 且名称在白名单内）
+		// 2. 若存在 archdoc_scope_doc_repos，先清理仅指向沙箱文档仓的绑定记录
+		if tx.Migrator().HasTable((ScopeDocRepoBinding{}).TableName()) {
+			var docRepoIDs []uint
+			if err := tx.Model(&Repository{}).
+				Where("source_type = ? AND name IN ?", SandboxSourceType, []string{"archdoc-system", "archdoc-product", "archdoc-subsystem-motion"}).
+				Pluck("id", &docRepoIDs).Error; err != nil {
+				return err
+			}
+			if len(docRepoIDs) > 0 {
+				resBind := tx.Where("repo_id IN ?", docRepoIDs).Delete(&ScopeDocRepoBinding{})
+				if resBind.Error != nil {
+					return resBind.Error
+				}
+				sum.DocRepoBindingsDeleted = resBind.RowsAffected
+			}
+		}
+
+		// 3. 删除沙箱 repositories（双重约束：source_type='sandbox' 且名称在白名单内）
 		resRepo := tx.Where("source_type = ? AND name IN ?", SandboxSourceType, allowedNames).Delete(&Repository{})
 		if resRepo.Error != nil {
 			return resRepo.Error
@@ -627,7 +726,7 @@ func Status(ctx context.Context, db *gorm.DB) (*StatusSummary, error) {
 	for _, r := range repos {
 		names = append(names, r.Name)
 	}
-	var archCount, deptCount, userCount int64
+	var archCount, deptCount, userCount, docBindCount int64
 	if err := db.WithContext(ctx).Model(&ArchitectureElement{}).
 		Where("identifier = ? OR identifier LIKE ?", SandboxProductID, "SBX_%").
 		Count(&archCount).Error; err != nil {
@@ -643,12 +742,28 @@ func Status(ctx context.Context, db *gorm.DB) (*StatusSummary, error) {
 		Count(&userCount).Error; err != nil {
 		return nil, err
 	}
+	if db.WithContext(ctx).Migrator().HasTable((ScopeDocRepoBinding{}).TableName()) {
+		var docRepoIDs []uint
+		if err := db.WithContext(ctx).Model(&Repository{}).
+			Where("source_type = ? AND name IN ?", SandboxSourceType, []string{"archdoc-system", "archdoc-product", "archdoc-subsystem-motion"}).
+			Pluck("id", &docRepoIDs).Error; err != nil {
+			return nil, err
+		}
+		if len(docRepoIDs) > 0 {
+			if err := db.WithContext(ctx).Model(&ScopeDocRepoBinding{}).
+				Where("repo_id IN ?", docRepoIDs).
+				Count(&docBindCount).Error; err != nil {
+				return nil, err
+			}
+		}
+	}
 	return &StatusSummary{
-		DepartmentCount:  deptCount,
-		UserCount:        userCount,
-		RepositoryCount:  int64(len(repos)),
-		ArchElementCount: archCount,
-		Repositories:     names,
+		DepartmentCount:     deptCount,
+		UserCount:           userCount,
+		RepositoryCount:     int64(len(repos)),
+		ArchElementCount:    archCount,
+		DocRepoBindingCount: docBindCount,
+		Repositories:        names,
 	}, nil
 }
 

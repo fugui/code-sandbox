@@ -140,20 +140,25 @@ func TestGitLabV4WritebackAndMRFlow(t *testing.T) {
 		t.Fatalf("发表 MR note 失败: %d %s", code, string(body))
 	}
 
-	// 5. 校验 9 个内置靶场仓均已初始化，且 1002 / 1008 均预置陈旧测试分支
+	// 5. 校验 12 个内置靶场仓（9 业务仓 + 3 联邦文档仓）均已初始化，且 1002 / 1008 均预置陈旧测试分支
 	code, body = doJSONReq(t, client, http.MethodGet, ts.URL+"/api/v4/projects", nil)
 	if code != http.StatusOK {
 		t.Fatalf("查询项目列表失败: %d %s", code, string(body))
 	}
 	var projects []map[string]any
-	if err := json.Unmarshal(body, &projects); err != nil || len(projects) != 9 {
-		t.Fatalf("期望 9 个靶场仓，实际 %d (err=%v)", len(projects), err)
+	if err := json.Unmarshal(body, &projects); err != nil || len(projects) != 12 {
+		t.Fatalf("期望 12 个靶场仓，实际 %d (err=%v)", len(projects), err)
 	}
 	for _, escaped := range []string{"sandbox%2Fdemo-trade-order-gateway", "sandbox%2Fdemo-trade-payment-wechat"} {
 		code, body = doJSONReq(t, client, http.MethodGet, ts.URL+"/api/v4/projects/"+escaped+"/repository/branches", nil)
 		if code != http.StatusOK || !strings.Contains(string(body), "feature/legacy-promo") || !strings.Contains(string(body), "wip/abandoned-refund") {
 			t.Fatalf("查询 %s 分支异常: %d %s", escaped, code, string(body))
 		}
+	}
+	// 校验 L1 文档仓可查询分支
+	code, body = doJSONReq(t, client, http.MethodGet, ts.URL+"/api/v4/projects/1101/repository/branches", nil)
+	if code != http.StatusOK || !strings.Contains(string(body), `"main"`) {
+		t.Fatalf("查询 archdoc-system 分支异常: %d %s", code, string(body))
 	}
 
 	// 6. 验证 Mock 外部通知接收器

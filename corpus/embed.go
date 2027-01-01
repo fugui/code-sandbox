@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// Files 嵌入全部 9 个多语言活体靶场源码树。
+// Files 嵌入全部 12 个靶场仓源码树（9 个业务微服务仓 + 3 个联邦架构文档仓）。
 //
-//go:embed all:demo-cpp-motion-ctrl all:demo-trade-order-gateway all:demo-py-risk-api all:demo-java-billing-svc all:demo-trade-account-svc all:demo-trade-inventory-svc all:demo-trade-payment-alipay all:demo-trade-payment-wechat all:demo-trade-cli
+//go:embed all:demo-cpp-motion-ctrl all:demo-trade-order-gateway all:demo-py-risk-api all:demo-java-billing-svc all:demo-trade-account-svc all:demo-trade-inventory-svc all:demo-trade-payment-alipay all:demo-trade-payment-wechat all:demo-trade-cli all:archdoc-system all:archdoc-product all:archdoc-subsystem-motion
 var Files embed.FS
 
 // RepoSpec 描述单个内置靶场仓的固定元数据。
@@ -23,9 +23,12 @@ type RepoSpec struct {
 	Modules      []string
 	// NonCompliantBranchDemo 标识是否在初始化时预置已合并/未合并陈旧分支（供 code-pipeline 合规巡检演练）
 	NonCompliantBranchDemo bool
+	// IsDocRepo 标识是否为纯文档仓（docs_only，绑定至 archdoc_scope_doc_repos）
+	IsDocRepo     bool
+	DocScopeLevel string // system | product | subsystem
 }
 
-// Repos 返回 9 个内置靶场仓的固定清单。
+// Repos 返回 12 个内置靶场仓的固定清单（9 业务仓 + 3 联邦文档仓）。
 func Repos() []RepoSpec {
 	return []RepoSpec{
 		{
@@ -110,6 +113,36 @@ func Repos() []RepoSpec {
 			SubsystemKey: "SBX_TRADE",
 			Description:  "交易终端客户端（Go / 上游调用 order-gateway）",
 			Modules:      []string{"commands", "client"},
+		},
+		{
+			ProjectID:     1101,
+			Name:          "archdoc-system",
+			Namespace:     "sandbox",
+			DefaultLang:   "Markdown",
+			SubsystemKey:  "",
+			Description:   "系统级顶层架构文档仓（catalog/glossary/安全红线/Release Manifest）",
+			IsDocRepo:     true,
+			DocScopeLevel: "system",
+		},
+		{
+			ProjectID:     1102,
+			Name:          "archdoc-product",
+			Namespace:     "sandbox",
+			DefaultLang:   "Markdown",
+			SubsystemKey:  "",
+			Description:   "产品级架构文档仓（绑定 CODE_SANDBOX，供 SBX_TRADE/SBX_RISK 向上继承）",
+			IsDocRepo:     true,
+			DocScopeLevel: "product",
+		},
+		{
+			ProjectID:     1103,
+			Name:          "archdoc-subsystem-motion",
+			Namespace:     "sandbox",
+			DefaultLang:   "Markdown",
+			SubsystemKey:  "SBX_MOTION",
+			Description:   "运动控制子系统架构文档仓（绑定 SBX_MOTION）",
+			IsDocRepo:     true,
+			DocScopeLevel: "subsystem",
 		},
 	}
 }

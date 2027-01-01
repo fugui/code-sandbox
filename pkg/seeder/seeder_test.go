@@ -11,7 +11,7 @@ import (
 )
 
 func TestSeederUpStatusDownIsolated(t *testing.T) {
-	db := testdb.SetupIsolatedDB(t, "code_sandbox", &Department{}, &User{}, &Repository{}, &ArchitectureElement{})
+	db := testdb.SetupIsolatedDB(t, "code_sandbox", &Department{}, &User{}, &Repository{}, &ArchitectureElement{}, &ScopeDocRepoBinding{})
 	ctx := context.Background()
 
 	// 预先插入非沙箱业务部门/用户/代码仓 + 一条旧版合并沙箱仓，验证升级与 Down 隔离
@@ -59,7 +59,7 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 		"demo-trade-order-gateway": "2222222222222222222222222222222222222222",
 	}
 
-	// 第一次 Up：11 部门 + 19 人员 + 1 Product/3 Subsystem/8 Group/24 Module(=36) + 9 仓
+	// 第一次 Up：11 部门 + 19 人员 + 1 Product/3 Subsystem/8 Group/24 Module(=36) + 12 仓（9 业务 + 3 文档）+ 3 条文档仓绑定
 	sum1, err := UpWithOptions(ctx, db, UpOptions{
 		GitBaseURL:   "http://127.0.0.1:9085",
 		CommitHashes: commits,
@@ -69,7 +69,8 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	}
 	if sum1.DepartmentsUpserted != 11 || sum1.UsersUpserted != 19 ||
 		sum1.SubsystemsUpserted != 3 || sum1.GroupsUpserted != 8 ||
-		sum1.ModulesUpserted != 24 || sum1.RepositoriesUpserted != 9 {
+		sum1.ModulesUpserted != 24 || sum1.RepositoriesUpserted != 12 ||
+		sum1.DocRepoBindingsUpserted != 3 {
 		t.Fatalf("播种数量异常: %+v", sum1)
 	}
 
@@ -126,8 +127,22 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Status 失败: %v", err)
 	}
-	if st.DepartmentCount != 11 || st.UserCount != 19 || st.RepositoryCount != 9 || st.ArchElementCount != 36 {
+	if st.DepartmentCount != 11 || st.UserCount != 19 || st.RepositoryCount != 12 || st.ArchElementCount != 36 || st.DocRepoBindingCount != 3 {
 		t.Fatalf("Status 统计异常: %+v", st)
+	}
+
+	// 验证 3 条文档仓绑定均标记为 docs_only + git_ssot
+	var docBinds []ScopeDocRepoBinding
+	if err := db.Find(&docBinds).Error; err != nil {
+		t.Fatalf("查询文档仓绑定失败: %v", err)
+	}
+	if len(docBinds) != 3 {
+		t.Fatalf("期望 3 条文档仓绑定，实际 %d", len(docBinds))
+	}
+	for _, b := range docBinds {
+		if b.RepoRole != "docs_only" || b.SyncMode != "git_ssot" {
+			t.Fatalf("文档仓绑定策略异常: %+v", b)
+		}
 	}
 
 	// Down 清理并确认非沙箱业务数据完好无损
@@ -135,7 +150,7 @@ func TestSeederUpStatusDownIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Down 失败: %v", err)
 	}
-	if clean.RepositoriesDeleted != 9 || clean.ArchElementsDeleted != 36 || clean.UsersDeleted != 19 || clean.DepartmentsDeleted != 11 {
+	if clean.RepositoriesDeleted != 12 || clean.ArchElementsDeleted != 36 || clean.UsersDeleted != 19 || clean.DepartmentsDeleted != 11 || clean.DocRepoBindingsDeleted != 3 {
 		t.Fatalf("Down 清理数量异常: %+v", clean)
 	}
 	var remainBizRepo, remainBizUser, remainBizDept int64
